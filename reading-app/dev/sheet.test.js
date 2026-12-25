@@ -19,7 +19,9 @@ function world(password) {
       })
     };
   }
+  const html = c => ({ getContent: () => c, setTitle() { return this; }, addMetaTag() { return this; } });
   const env = {
+    HtmlService: { createHtmlOutputFromFile: f => html(read(f + '.html')), createHtmlOutput: html },
     SpreadsheetApp: { flush() {}, getActiveSpreadsheet: () => ({ getSheetByName: k => tabs[k] || null, insertSheet: k => tabs[k] = sheet() }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -30,11 +32,21 @@ function world(password) {
       getFileById: id => ({ getBlob: () => ({ getBytes: () => files[id] }), setTrashed: () => delete files[id] })
     }
   };
-  const code = read('Logic.gs') + read('Code.gs').replace("TEACHER_PASSWORD = ''", `TEACHER_PASSWORD = '${password}'`) + ';return api';
-  return { api: new Function(...Object.keys(env), code)(...Object.values(env)), tabs, files };
+  const code = read('Logic.gs') + read('Code.gs').replace("TEACHER_PASSWORD = ''", `TEACHER_PASSWORD = '${password}'`) + ';return {api, doGet}';
+  return { ...new Function(...Object.keys(env), code)(...Object.values(env)), tabs, files };
 }
 const okay = r => { assert.equal(r.ok, true, r.error); return r; };
 
+test('화면에 그림과 지도 데이터가 들어감', () => {
+  const page = world('pw').doGet().getContent();
+  assert.ok(!page.includes('<!--DATA-->'));
+  const js = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  assert.equal(js.length, 3); js.forEach(j => new Function(j));
+  const { REGION_TEXT, LIB_TEXT, MAP_GEO } = new Function(js[1] + ';return { REGION_TEXT, LIB_TEXT, MAP_GEO }')();
+  assert.equal(REGION_TEXT.split('\n').length, MAP_GEO.g.length);
+  const rows = LIB_TEXT.split('\n').map(r => r.split('|'));
+  assert.ok(rows.length > 3000 && rows.every(r => r.length === 9 && r[0] && MAP_GEO.g[r[4]]));
+});
 test('비밀번호를 안 정하면 선생님도 못 들어감', () => {
   assert.match(world('').api('로그인', null, { 역할: '선생님', 비밀번호: '' }).error, /TEACHER_PASSWORD/);
 });

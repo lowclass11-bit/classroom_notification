@@ -6,7 +6,9 @@ const TEACHER_PASSWORD = '';
 const PHOTO_FOLDER = '도서관 여권 사진';
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
+  const part = name => HtmlService.createHtmlOutputFromFile(name).getContent();
+  // 화면에 그림(Art)과 도서관 지도(Libraries)를 끼워 넣어요.
+  return HtmlService.createHtmlOutput(part('Index').replace('<!--DATA-->', () => part('Art') + part('Libraries')))
     .setTitle('도서관 여권')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

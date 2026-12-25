@@ -27,6 +27,17 @@ test('학교 밖 방문: 승인 뒤에만 점수, 새 도서관 보너스는 한
   assert.equal(s.통계.도서관, 1);
   assert.equal(s.통계.대출, 2);
 });
+test('이름이 같아도 지역이 다르면 다른 도서관', () => {
+  const { a, b, t } = setup();
+  okay(a('기록하기', visit({ 도서관: '중앙도서관', 지역: '서울 종로구', 책: '' })));
+  okay(a('기록하기', visit({ 도서관: '중앙도서관', 지역: '강원 강릉시', 책: '' })));
+  okay(b('기록하기', visit({ 도서관: '중앙도서관', 지역: '강원 강릉시', 책: '' })));
+  approveAll(t);
+  const s = okay(a('상태'));
+  assert.equal(s.통계.점수, 100); assert.equal(s.통계.학교밖, 2); assert.equal(s.통계.지역, 2);
+  assert.deepEqual(s.우리반정복.map(x => x.명수), [1, 2]);
+  assert.ok(!JSON.stringify(s.우리반정복).includes('나래'));
+});
 test('사진, 날짜, 중복 검사', () => {
   const { a } = setup();
   assert.match(a('기록하기', visit({ 사진: '' })).error, /사진/);

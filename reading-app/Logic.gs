@@ -4,7 +4,7 @@
 var TABLES = {
   학생: ['id', '이름', 'PIN', '사용'],
   기록: ['id', '학생', '종류', '날짜', '도서관', '장소', '권수', '책', '저자', '쪽수', '별점',
-    '글', '추천', '사진', '상태', '점수', '선생님말', '등록'],
+    '글', '추천', '사진', '상태', '점수', '선생님말', '등록', '지역'],
   찜: ['id', '학생', '기록'],
   보상: ['id', '이름', '점수', '수량', '사용'],
   교환: ['id', '학생', '보상', '이름', '점수', '상태', '등록'],
@@ -54,6 +54,9 @@ function getSettings(store) {
   return s;
 }
 
+/** 같은 이름의 도서관이 여러 곳에 있어서 지역까지 붙여 구분해요. */
+function libKey(r) { return squash(r['도서관']) + '|' + squash(r['지역']); }
+
 function isReport(r, s) { return r['글'].length >= s['감상문글자수']; }
 
 /** 기록 한 건의 점수. others는 같은 학생의 이미 승인된 다른 기록이에요. */
@@ -62,7 +65,7 @@ function scoreOf(r, others, s) {
     var p = Math.min(int(r['권수']), s['대출최대권수']) * s['대출'];
     if (r['장소'] !== '학교밖') return p + s['교내방문'];
     var been = others.some(function (o) {
-      return o['종류'] === '도서관' && squash(o['도서관']) === squash(r['도서관']);
+      return o['종류'] === '도서관' && libKey(o) === libKey(r);
     });
     return p + s['학교밖방문'] + (been ? 0 : s['새도서관']);
   }
@@ -71,13 +74,14 @@ function scoreOf(r, others, s) {
 }
 
 function statsOf(records, s) {
-  var libs = {}, o = { 점수: 0, 책: 0, 도서관: 0, 학교밖: 0, 대출: 0, 감상: 0, 감상문: 0, 추천: 0 };
+  var libs = {}, regions = {}, o = { 점수: 0, 책: 0, 도서관: 0, 학교밖: 0, 지역: 0, 대출: 0, 감상: 0, 감상문: 0, 추천: 0 };
   records.forEach(function (r) {
     o['점수'] += int(r['점수']);
     if (r['종류'] === '완독') o['책']++;
     if (r['종류'] === '도서관') {
       o['대출'] += int(r['권수']);
-      var k = squash(r['도서관']);
+      var k = libKey(r), g = squash(r['지역']);
+      if (g && !regions[g]) { regions[g] = 1; o['지역']++; }
       if (!libs[k]) { libs[k] = 1; o['도서관']++; if (r['장소'] === '학교밖') o['학교밖']++; }
     }
     if (r['종류'] === '감상') {
@@ -118,7 +122,7 @@ function towerOf(finished) {
   };
 }
 
-var RANK_KEYS = ['점수', '책', '도서관', '대출', '감상'];
+var RANK_KEYS = ['점수', '학교밖', '책', '대출', '감상'];
 
 function ranksOf(students, approved, s, meId) {
   var by = students.map(function (st) {
@@ -176,7 +180,13 @@ function studentState(store, me) {
   var mine = store.read('기록').filter(function (r) { return r['학생'] === me.id; });
   var stats = statsOf(mine.filter(function (r) { return r['상태'] === '승인'; }), s);
   var likes = store.read('찜'), libs = {};
-  approved.forEach(function (r) { if (r['장소'] === '학교밖') libs[r['도서관']] = 1; });
+  // 우리 반 지도에는 누가 갔는지 빼고 몇 명이 갔는지만 보내요.
+  approved.forEach(function (r) {
+    if (r['장소'] !== '학교밖' || !active[r['학생']]) return;
+    var k = libKey(r);
+    if (!libs[k]) libs[k] = { 도서관: r['도서관'], 지역: r['지역'], who: {} };
+    libs[k].who[r['학생']] = 1;
+  });
   return {
     역할: '학생', today: today, 설정: s, 나: { id: me.id, 이름: me['이름'] },
     통계: stats, 쓸점수: Math.max(0, balanceOf(store, me.id)), 배지: badgesOf(stats),
@@ -200,7 +210,9 @@ function studentState(store, me) {
     }),
     보상: rewardsOf(store),
     교환: store.read('교환').filter(function (x) { return x['학생'] === me.id; }).reverse(),
-    도서관목록: Object.keys(libs).sort()
+    우리반정복: Object.keys(libs).map(function (k) {
+      return { 도서관: libs[k]['도서관'], 지역: libs[k]['지역'], 명수: Object.keys(libs[k].who).length };
+    })
   };
 }
 
@@ -253,14 +265,15 @@ function cleanRecord(p, meId, store) {
 
   if (r['종류'] === '도서관') {
     r['장소'] = p['장소'] === '학교밖' ? '학교밖' : '교내';
-    r['도서관'] = r['장소'] === '교내' ? SCHOOL_LIBRARY : str(p['도서관'], 40);
-    if (!r['도서관']) fail('도서관 이름을 적어 주세요.');
+    r['도서관'] = r['장소'] === '교내' ? SCHOOL_LIBRARY : str(p['도서관'], 60);
+    r['지역'] = r['장소'] === '교내' ? '' : str(p['지역'], 30);
+    if (!r['도서관']) fail('지도나 검색에서 도서관을 골라 주세요.');
     if (r['장소'] === '학교밖' && !p['사진']) fail('학교 밖 도서관은 사진이 필요해요.');
     var books = String(p['책'] || '').split('\n').map(function (b) { return str(b, 80); })
       .filter(String).slice(0, 20);
     r['책'] = books.join('\n'); r['권수'] = books.length;
     if (mine.some(function (x) {
-      return x['날짜'] === r['날짜'] && squash(x['도서관']) === squash(r['도서관']);
+      return x['날짜'] === r['날짜'] && libKey(x) === libKey(r);
     })) fail('그날 그 도서관은 이미 기록했어요.');
     return r;
   }
