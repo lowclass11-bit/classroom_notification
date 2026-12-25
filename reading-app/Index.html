@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도서관 여권</title>
+<!--DEMO-META-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --cover:light-dark(#2440a4,#1b2f7c);--on-cover:#fff;
+  --bg:light-dark(#fff,#11131c);--panel:light-dark(#eef1fb,#1c2030);--line:light-dark(#cfd6ee,#343b56);
+  --ink:light-dark(#171b2d,#eceefa);--muted:light-dark(#555d7c,#a7aecb);--link:light-dark(#2440a4,#a9b9ff);
+  --stamp:light-dark(#c9283c,#ff7a86);--sun:#ffd04a;--on-sun:#171b2d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+h1{font-size:28px;line-height:1.2}h2{font-size:20px;line-height:1.3}h3{font-size:16px}
+.wrap{max-width:1000px;margin:auto;padding-inline:16px}
+.muted{color:var(--muted);font-size:14px}.num{font-variant-numeric:tabular-nums}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 16px;font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+.main{background:var(--cover);border-color:var(--cover);color:var(--on-cover);font-weight:700}
+.warn{color:var(--stamp)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
+input,textarea,select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--muted);border-radius:10px;background:var(--bg)}
+textarea{min-height:110px;resize:vertical;display:block}
+label,fieldset{display:block;margin-top:16px}label>span,legend{display:block;font-weight:700;margin-bottom:4px;padding:0}
+fieldset{border:0;padding:0;margin-inline:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.between{justify-content:space-between}
+.sec{padding-block:24px 8px}.sec>.row:first-child{margin-bottom:12px}
+.empty{background:var(--panel);border-radius:14px;padding:20px 16px;color:var(--muted)}
+
+header{background:var(--cover);color:var(--on-cover);padding-block:16px 24px}
+header button{background:none;border-color:#ffffff80;color:inherit}
+header .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}
+.pts{background:var(--sun);color:var(--on-sun);border-radius:10px;padding:4px 12px;font-weight:700}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:20px}
+.facts b{display:block;font-size:28px;line-height:1.1}.facts span{font-size:14px}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;overflow-x:auto;padding-inline:8px}
+nav button{flex:1 0 auto;border:0;border-radius:0;background:none;padding-inline:10px;color:var(--muted);border-bottom:3px solid transparent}
+nav button[aria-current]{color:var(--ink);font-weight:700;border-color:var(--stamp)}
+main{padding-bottom:64px}
+
+.do{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:16px}
+.do button{padding:12px 8px;line-height:1.35;border:0}
+.do small{display:block;font-weight:400;font-size:13px}
+@media(min-width:760px){.two{display:grid;grid-template-columns:1fr 1fr;gap:32px}}
+
+.stamps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;background:var(--panel);border-radius:14px;padding:16px}
+.stamp{aspect-ratio:1;border-radius:50%;display:grid;place-content:center;text-align:center;padding:8px;line-height:1.2}
+.on{border:3px double var(--stamp);border-width:6px;color:var(--stamp);font-weight:700;font-size:14px;transform:rotate(var(--r))}
+.on small{font-size:13px;font-weight:500;display:block;margin-top:4px}
+.off{border:2px dashed var(--line);color:var(--muted);font-size:13px}
+.shelf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 3px;padding:0 10px;min-height:204px;border-radius:4px;
+  background:repeating-linear-gradient(var(--panel) 0 192px,var(--line) 192px 204px)}
+.spine{width:var(--w);height:var(--h);margin-bottom:12px;margin-top:calc(192px - var(--h));background:var(--c);color:var(--t);border-radius:2px;
+  writing-mode:vertical-rl;padding:8px 0;letter-spacing:-1.5px;display:flex;align-items:center;font-size:13px;font-weight:500;line-height:1.1;overflow:hidden;white-space:nowrap}
+.spine span{overflow:hidden;text-overflow:ellipsis;max-height:100%}
+.tower{display:flex;flex-direction:column;align-items:center;border-bottom:12px solid var(--line);padding-top:8px}
+.lay{width:var(--w);height:var(--h);background:var(--c);color:var(--t);border-radius:2px;font-size:13px;line-height:var(--h);padding-inline:12px;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis;transform:translateX(var(--x));margin-top:1px}
+.bar{height:12px;border-radius:6px;background:var(--panel);overflow:hidden;margin-block:8px}
+.bar i{display:block;height:100%;background:var(--stamp)}
+.big{font-size:40px;font-weight:700;line-height:1.1}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.list>li{border-bottom:1px solid var(--line);padding-block:12px}
+.rank li{display:grid;grid-template-columns:3em minmax(0,1fr) auto;padding:10px 12px;border-bottom:1px solid var(--line)}
+.rank .me{background:var(--sun);color:var(--on-sun);border-radius:10px;font-weight:700;border-color:transparent}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.st{font-size:14px;font-weight:700;white-space:nowrap}.st.승인{color:var(--link)}.st.반려,.st.거절{color:var(--stamp)}.st.대기,.st.신청{color:var(--muted)}
+.feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:16px}
+.feed article{background:var(--panel);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.feed .row{width:100%;margin-top:auto}.text{white-space:pre-wrap}
+.stars{color:var(--stamp);letter-spacing:1px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+
+dialog{width:min(560px,100%);max-height:92dvh;margin:auto auto 0;border:0;border-radius:14px 14px 0 0;padding:20px 16px 24px;background:var(--bg);color:var(--ink);overflow-y:auto;box-shadow:0 8px 32px #0006}
+dialog::backdrop{background:#0a0d1c99}@media(min-width:600px){dialog{margin:auto;border-radius:14px;padding:24px}}
+dialog img{width:100%;border-radius:10px;display:block}
+.pick{display:flex;gap:8px}.pick label{flex:1;margin:0;position:relative}
+.pick input{position:absolute;opacity:0;inset:0;height:100%;min-height:0;padding:0;cursor:pointer}
+.pick span{border:1px solid var(--muted);border-radius:10px;min-height:44px;display:grid;place-items:center;text-align:center;margin:0;padding:4px}
+.pick input:checked+span{background:var(--cover);color:var(--on-cover);border-color:var(--cover)}
+.pick input:focus-visible+span{outline:3px solid var(--sun);outline-offset:2px}
+.check{display:flex;gap:12px;align-items:center}.check input{width:24px;min-height:24px;flex:none;accent-color:var(--cover)}.check span{margin:0}
+.err{color:var(--stamp);font-weight:700;margin-top:12px}.err:empty{display:none}
+#toast{position:fixed;left:16px;right:16px;bottom:24px;margin:auto;width:fit-content;max-width:90%;background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:10px;z-index:5}
+#toast:empty{display:none}
+
+.login{min-height:100dvh;background:var(--cover);color:var(--on-cover);display:grid;place-content:center;justify-items:center;padding:32px 16px;gap:24px}
+.login form{background:var(--bg);color:var(--ink);border-radius:14px;padding:8px 20px 20px;width:min(360px,calc(100vw - 32px))}
+.login h1{font-size:40px;text-align:center}.login .hero{text-align:center}
+.login .seal{width:132px;height:132px;border:6px double var(--sun);color:var(--sun);border-radius:50%;display:grid;place-content:center;font-weight:700;line-height:1.3;transform:rotate(-8deg);margin:0 auto 20px;font-size:20px}
+.login .main{width:100%;margin-top:20px}.login .flat{border:0;background:none;color:inherit;text-decoration:underline}
+.demo{display:grid;gap:8px;width:min(360px,calc(100vw - 32px))}.demo button{background:var(--sun);color:var(--on-sun);border:0;font-weight:700}
+@media(prefers-reduced-motion:no-preference){.on{animation:in .35s ease-out}@keyframes in{from{transform:rotate(var(--r)) scale(1.35);opacity:0}}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
+<div id="toast" role="status"></div>
+<!--DEMO-SCRIPT-->
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const SPINES = ['#2f6fde', '#e2543f', '#f0b429', '#2f8f6b', '#7a4fc0', '#d9689b', '#2b3a67', '#57a7c7'];
+const DARK_TEXT = ['#e2543f', '#f0b429', '#d9689b', '#57a7c7'];
+const RANKS = { 점수: ['모은 점수', '점'], 책: ['읽은 책', '권'], 도서관: ['다녀온 도서관', '곳'], 대출: ['빌린 책', '권'], 감상: ['쓴 감상', '편'] };
+let S = null, token = '', view = '', rank = '점수', period = '이번달', asTeacher = false, busy = false, photo = '';
+
+const keep = { get() { try { return sessionStorage.getItem('passport') || ''; } catch { return ''; } },
+  set(v) { try { v ? sessionStorage.setItem('passport', v) : sessionStorage.removeItem('passport'); } catch {} } };
+
+const send = window.DEMO_API || ((a, t, p) => new Promise((ok, no) =>
+  google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(a, t, p)));
+
+async function call(action, payload) {
+  if (busy) return null;
+  busy = true; document.body.setAttribute('aria-busy', 'true');
+  const off = [...document.querySelectorAll('button:not(:disabled)')];
+  off.forEach(b => b.disabled = true);
+  const slow = setTimeout(() => toast('처리하고 있어요…', true), 500);
+  let r;
+  try { r = await send(action, token, payload || {}); }
+  catch { r = { ok: false, error: '연결이 끊겼어요. 인터넷을 확인하고 다시 해 주세요.' }; }
+  clearTimeout(slow); toast('');
+  busy = false; document.body.removeAttribute('aria-busy');
+  off.forEach(b => b.disabled = false);
+  if (r.만료) { const had = !!S; logout(); if (had) toast(r.error); return null; }
+  if (r.token) { token = r.token; keep.set(token); }
+  if (r.state) { S = r.state; }
+  return r;
+}
+let tt; function toast(m, stay) { clearTimeout(tt); $('#toast').textContent = m; if (m && !stay) tt = setTimeout(() => $('#toast').textContent = '', 3500); }
+function logout() { S = null; token = ''; view = ''; keep.set(''); $('#dlg').close(); render(); }
+
+// ---------- 그림 조각 ----------
+const hash = s => [...String(s)].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7);
+const paint = t => { const c = SPINES[hash(t) % SPINES.length]; return `--c:${c};--t:${DARK_TEXT.includes(c) ? '#171b2d' : '#fff'}`; };
+const spine = r => `<div class="spine" title="${esc(r.책)}" style="${paint(r.책)};--w:${Math.max(24, Math.min(56, 18 + r.쪽수 / 11))}px;--h:${150 + hash(r.책 + 1) % 34}px"><span>${esc(r.책)}</span></div>`;
+const stars = n => `<span class="stars" role="img" aria-label="별 ${+n}개">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
+const md = d => d.slice(5).split('-').map(Number).join('.');
+const st = s => `<span class="st ${s}">${{ 대기: '확인 기다리는 중', 승인: '승인', 반려: '돌려받음', 신청: '신청함', 지급: '받음', 거절: '취소됨' }[s]}</span>`;
+const btn = (act, label, o = {}) => `<button type="button" data-act="${act}" ${o.id ? `data-id="${esc(o.id)}"` : ''} class="${o.c || ''}" ${o.off ? 'disabled' : ''} ${o.x || ''}>${label}</button>`;
+const recTitle = r => r.종류 === '도서관' ? `${esc(r.도서관)}에 다녀왔어요` : r.종류 === '완독' ? `『${esc(r.책)}』 다 읽었어요` : `『${esc(r.책)}』 감상`;
+function recBody(r) {
+  if (r.종류 === '도서관') return `<p class="muted">${+r.권수 ? `빌린 책 ${+r.권수}권: ${esc(r.책.split('\n').join(', '))}` : '빌린 책 없음'}</p>`;
+  if (r.종류 === '완독') return `<p class="muted">${r.저자 ? esc(r.저자) + ', ' : ''}${+r.쪽수}쪽</p>`;
+  return `<p>${stars(r.별점)} ${r.추천 === 'Y' ? '<span class="muted">추천함</span>' : ''}</p><p class="text">${esc(r.글)}</p>`;
+}
+
+// ---------- 학생 화면 ----------
+const KID = {
+  여권() {
+    const s = S.설정, libs = [];
+    [...S.기록].sort((a, b) => a.날짜 < b.날짜 ? -1 : 1).forEach(r => {
+      if (r.종류 !== '도서관' || r.상태 !== '승인') return;
+      const k = r.도서관.replace(/\s/g, ''), f = libs.find(l => l.k === k);
+      f ? f.n++ : libs.push({ k, name: r.도서관, d: r.날짜, n: 1 });
+    });
+    const blanks = Math.max(1, 6 - libs.length), books = S.기록.filter(r => r.종류 === '완독' && r.상태 === '승인').reverse();
+    return `<div class="do">
+      ${btn('form', `도서관에<br>다녀왔어요<small>최대 ${s.학교밖방문 + s.새도서관 + s.대출 * s.대출최대권수}점</small>`, { id: '도서관', c: 'main' })}
+      ${btn('form', `다<br>읽었어요<small>${s.완독}점</small>`, { id: '완독', c: 'main' })}
+      ${btn('form', `감상을<br>쓸래요<small>최대 ${s.감상문 + s.추천}점</small>`, { id: '감상', c: 'main' })}</div>
+    <div class="two"><section class="sec"><div class="row between"><h2>도서관 도장</h2><span class="muted">학교 밖 ${S.통계.학교밖}곳</span></div>
+      <div class="stamps">${libs.map(l => `<div class="stamp on" style="--r:${hash(l.k) % 17 - 8}deg"><span>${esc(l.name)}</span><small>${md(l.d)}${l.n > 1 ? `, ${l.n}번` : ''}</small></div>`).join('')}
+      ${Array.from({ length: blanks }, (_, i) => `<div class="stamp off">${i ? '' : '다음<br>도서관'}</div>`).join('')}</div></section>
+    <section class="sec"><div class="row between"><h2>내 책장</h2><span class="muted">${books.length}권</span></div>
+      ${books.length ? `<div class="shelf">${books.map(spine).join('')}</div>` : '<p class="empty">다 읽은 책을 기록하면 여기에 꽂혀요. 두꺼운 책은 책등도 두꺼워요.</p>'}</section></div>
+    <section class="sec"><div class="row"><h2>배지</h2></div><div class="badges">${S.배지.map(b => `<div><h3>${b.이름}</h3>
+      <p class="muted">${b.설명}</p><div class="bar"><i style="width:${b.지금 / b.목표 * 100}%"></i></div>
+      <p class="muted num">${b.지금 >= b.목표 ? '받았어요' : `${b.지금} / ${b.목표}`}</p></div>`).join('')}</div></section>`;
+  },
+  '우리 반'() {
+    const t = S.탑, rows = S.순위[period][rank], n = t.다음;
+    return `<div class="two"><section class="sec"><div class="row"><h2>우리 반 책탑</h2></div>
+      <p class="big num">${t.cm >= 100 ? (t.cm / 100).toFixed(2) + 'm' : t.cm + 'cm'}</p>
+      <p>${t.권수}권을 쌓았어요.${t.지난 ? ` 넘은 높이: ${t.지난}` : ''}</p>
+      ${n ? `<div class="bar"><i style="width:${Math.min(100, t.cm / n.cm * 100)}%"></i></div><p class="muted">다음 목표는 ${n.이름}(${n.cm >= 100 ? n.cm / 100 + 'm' : n.cm + 'cm'})</p>` : ''}
+      <div class="tower">${[...t.책].reverse().map(b => `<div class="lay" style="${paint(b.책)};--w:${58 + hash(b.책) % 24}%;--h:${Math.round(Math.max(20, Math.min(40, 12 + b.쪽수 / 16)))}px;--x:${hash(b.책 + 2) % 21 - 10}px">${esc(b.책)}</div>`).join('')}</div>
+      <p class="muted">책 두께는 쪽수로 어림한 값이에요.</p></section>
+    <section class="sec"><div class="row between"><h2>순위</h2><div class="chips">${['이번달', '전체'].map(p => btn('period', p === '이번달' ? '이번 달' : p, { id: p, x: `aria-pressed="${p === period}"` })).join('')}</div></div>
+      <div class="chips">${Object.keys(RANKS).map(k => btn('rank', RANKS[k][0], { id: k, x: `aria-pressed="${k === rank}"` })).join('')}</div>
+      ${rows.length ? `<ol class="rank" style="padding:0;margin:12px 0 0">${rows.map(r => `<li class="${r.나 ? 'me' : ''}"><span>${r.순위}위</span><span>${esc(r.이름)}</span><span class="num">${r.값}${RANKS[rank][1]}</span></li>`).join('')}</ol>` : '<p class="empty" style="margin-top:12px">아직 기록이 없어요. 첫 자리를 차지해 보세요.</p>'}
+      <p class="muted" style="margin-top:8px">5위까지 보여요. 그 아래 순위는 본인에게만 보여요.</p></section></div>`;
+  },
+  추천() {
+    return `<section class="sec"><div class="row between"><h2>친구들의 추천 책</h2>${btn('form', '나도 추천하기', { id: '감상' })}</div>
+      ${S.추천.length ? `<div class="feed">${S.추천.map(f => `<article><h3>${esc(f.책)}</h3>${f.저자 ? `<p class="muted">${esc(f.저자)}</p>` : ''}
+        ${stars(f.별점)}<p class="text">${esc(f.글)}</p><div class="row between"><span class="muted">${esc(f.이름)}</span>
+        ${f.내글 ? `<span class="muted">${f.찜}명이 읽고 싶대요</span>` : btn('like', `읽고 싶어요 ${f.찜}`, { id: f.id, c: f.내찜 ? 'main' : '', x: `aria-pressed="${f.내찜}"` })}</div></article>`).join('')}</div>`
+      : '<p class="empty">아직 추천이 없어요. 재미있게 읽은 책을 친구들에게 알려 주세요.</p>'}</section>`;
+  },
+  보상() {
+    return `<section class="sec"><div class="row between"><h2>점수로 바꾸기</h2><span class="pts num">쓸 수 있는 점수 ${S.쓸점수}점</span></div>
+      <p class="muted">점수를 써도 순위는 내려가지 않아요.</p>
+      <ul class="list">${S.보상.map(w => { const lack = w.점수 - S.쓸점수; return `<li class="row between"><div><h3>${esc(w.이름)}</h3><p class="muted num">${w.점수}점${w.남음 === null ? '' : `, ${w.남음}개 남음`}</p></div>
+        ${btn('buy', w.남음 === 0 ? '다 나갔어요' : lack > 0 ? `${lack}점 더 필요` : '바꾸기', { id: w.id, off: w.남음 === 0 || lack > 0, c: lack > 0 || w.남음 === 0 ? '' : 'main' })}</li>`; }).join('') || '<li class="muted">선생님이 보상을 준비하고 있어요.</li>'}</ul></section>
+      ${S.교환.length ? `<section class="sec"><h2>내가 고른 보상</h2><ul class="list">${S.교환.map(x => `<li class="row between"><span>${esc(x.이름)}</span>${st(x.상태)}</li>`).join('')}</ul></section>` : ''}`;
+  },
+  기록() {
+    return `<section class="sec"><h2>내 기록</h2>${S.기록.length ? `<ul class="list">${S.기록.map(r => `<li><div class="row between"><h3>${recTitle(r)}</h3>${st(r.상태)}</div>
+      ${recBody(r)}${r.선생님말 ? `<p class="warn">선생님: ${esc(r.선생님말)}</p>` : ''}
+      <div class="row between"><span class="muted num">${md(r.날짜)}${r.상태 === '승인' ? `, ${r.점수}점` : ''}</span><span class="row">${r.사진 ? btn('photo', '사진 보기', { id: r.id }) : ''}${r.상태 !== '승인' ? btn('del', '지우기', { id: r.id, c: 'warn' }) : ''}</span></div></li>`).join('')}</ul>`
+      : '<p class="empty" style="margin-top:12px">아직 기록이 없어요. 여권 화면에서 첫 기록을 남겨 보세요.</p>'}</section>`;
+  }
+};
+
+// ---------- 선생님 화면 ----------
+const TEACHER = {
+  확인() {
+    const wait = S.교환.filter(x => x.상태 === '신청');
+    return `<section class="sec"><div class="row between"><h2>확인할 기록 ${S.대기.length}건</h2>${S.대기.length > 1 ? btn('all', '모두 승인', { c: 'main' }) : ''}</div>
+      ${S.대기.length ? `<ul class="list">${S.대기.map(r => `<li><div class="row between"><h3>${esc(r.이름)}: ${recTitle(r)}</h3><span class="muted num">${md(r.날짜)}, 예상 ${r.점수}점</span></div>${recBody(r)}
+        <div class="row" style="margin-top:8px">${btn('ok', '승인', { id: r.id, c: 'main' })}${btn('no', '돌려보내기', { id: r.id })}${r.사진 ? btn('photo', '사진 보기', { id: r.id }) : ''}</div></li>`).join('')}</ul>` : '<p class="empty">모두 확인했어요.</p>'}</section>
+      ${wait.length ? `<section class="sec"><h2>보상 신청 ${wait.length}건</h2><ul class="list">${wait.map(x => `<li class="row between"><span>${esc(x.이름)}: ${esc(x.보상)} (${x.점수}점)</span><span class="row">${btn('give', '줬어요', { id: x.id, c: 'main' })}${btn('deny', '취소', { id: x.id })}</span></li>`).join('')}</ul></section>` : ''}
+      ${S.처리.length ? `<section class="sec"><h2>최근에 처리한 기록</h2><ul class="list">${S.처리.map(r => `<li class="row between"><div><p>${esc(r.이름)}: ${recTitle(r)}</p>${st(r.상태)} <span class="muted num">${r.상태 === '승인' ? r.점수 + '점' : ''}</span></div>${btn('undo', '되돌리기', { id: r.id })}</li>`).join('')}</ul></section>` : ''}`;
+  },
+  학생() {
+    return `<section class="sec"><div class="row between"><h2>학생 ${S.학생.filter(x => x.사용).length}명</h2>${btn('addkids', '학생 추가', { c: 'main' })}</div>
+      ${S.학생.length ? `<ul class="list">${S.학생.map(x => `<li><div class="row between"><h3>${esc(x.id)}번 ${esc(x.이름)}${x.사용 ? '' : ' (쉬는 중)'}</h3><span class="num">PIN <b>${esc(x.PIN)}</b></span></div>
+        <p class="muted num">${x.통계.점수}점(쓸 점수 ${x.쓸점수}), 책 ${x.통계.책}권, 도서관 ${x.통계.도서관}곳(학교 밖 ${x.통계.학교밖}), 빌린 책 ${x.통계.대출}권, 감상 ${x.통계.감상}편</p>
+        <div class="row" style="margin-top:8px">${btn('pin', '새 PIN', { id: x.id })}${btn('toggle', x.사용 ? '쉬게 하기' : '다시 쓰기', { id: x.id })}</div></li>`).join('')}</ul>` : '<p class="empty">학생을 추가하면 PIN이 자동으로 만들어져요.</p>'}</section>`;
+  },
+  보상() {
+    return `<section class="sec"><div class="row between"><h2>보상 목록</h2>${btn('addreward', '보상 추가', { c: 'main' })}</div><ul class="list">${S.보상.map(w => `<li class="row between"><div><h3>${esc(w.이름)}</h3><p class="muted num">${w.점수}점, ${w.남음 === null ? '수량 제한 없음' : w.남음 + '개 남음'}</p></div>${btn('delreward', '빼기', { id: w.id, c: 'warn' })}</li>`).join('') || '<li class="muted">보상을 추가해 주세요.</li>'}</ul></section>
+      <section class="sec"><h2>교환 내역</h2>${S.교환.length ? `<ul class="list">${S.교환.map(x => `<li class="row between"><span>${esc(x.이름)}: ${esc(x.보상)}</span>${st(x.상태)}</li>`).join('')}</ul>` : '<p class="muted">아직 없어요.</p>'}</section>`;
+  },
+  설정() {
+    return `<section class="sec"><h2>점수 규칙</h2><p class="muted">바꾼 뒤 승인하는 기록부터 적용돼요.</p><form data-form="settings"><div class="grid2">${S.설정설명.map((d, i) => `<label for="set${i}"><span>${d.id.replace('학교밖방문', '학교 밖 방문').replace('새도서관', '새 도서관').replace('교내방문', '교내 방문').replace('대출최대권수', '대출 최대 권수').replace('감상문글자수', '감상문 글자 수')}</span>
+      <input id="set${i}" name="${d.id}" type="number" inputmode="numeric" min="0" max="9999" value="${S.설정[d.id]}" required><small class="muted">${d.설명}</small></label>`).join('')}</div>
+      <p class="err" role="alert"></p><button class="main" style="margin-top:16px">저장</button></form></section>`;
+  }
+};
+
+// ---------- 입력창 ----------
+const libList = () => `<datalist id="libs">${S.도서관목록.map(l => `<option value="${esc(l)}">`).join('')}</datalist>`;
+const dateField = () => `<label for="f날짜"><span>날짜</span><input id="f날짜" name="날짜" type="date" value="${S.today}" max="${S.today}" required></label>`;
+const FORMS = {
+  도서관: () => `<h2 id="dlgTitle">어느 도서관에 다녀왔어요?</h2>
+    <fieldset><legend>장소</legend><div class="pick"><label><input type="radio" name="장소" value="학교밖" checked><span>학교 밖 도서관</span></label><label><input type="radio" name="장소" value="교내"><span>학교 도서관</span></label></div></fieldset>
+    <div id="outside"><label for="f도서관"><span>도서관 이름</span><input id="f도서관" name="도서관" list="libs" maxlength="40" placeholder="예: 시립 중앙 도서관" autocomplete="off"></label>${libList()}</div>
+    ${dateField()}
+    <label for="f책"><span>빌린 책</span><textarea id="f책" name="책" placeholder="한 줄에 한 권씩 적어요. 안 빌렸으면 비워 두세요."></textarea></label>
+    <label for="photo"><span id="photoLabel">인증 사진 (꼭 필요해요)</span><input id="photo" type="file" accept="image/*"><small class="muted">도서관 간판, 대출 영수증, 빌린 책을 찍어요. 얼굴이나 회원 번호는 나오지 않게 해 주세요.</small></label><div id="preview"></div>`,
+  완독: () => `<h2 id="dlgTitle">어떤 책을 다 읽었어요?</h2>
+    <label for="f책"><span>책 제목</span><input id="f책" name="책" maxlength="80" required autocomplete="off"></label>
+    <div class="grid2"><label for="f저자"><span>지은이</span><input id="f저자" name="저자" maxlength="60" autocomplete="off"></label>
+    <label for="f쪽수"><span>쪽수</span><input id="f쪽수" name="쪽수" type="number" inputmode="numeric" min="1" max="3000" required></label></div>
+    <p class="muted">쪽수만큼 책등이 두꺼워지고 우리 반 책탑이 높아져요.</p>${dateField()}`,
+  감상: () => { const done = S.기록.filter(r => r.종류 === '감상' && r.상태 !== '반려').map(r => r.책);
+    const books = S.기록.filter(r => r.종류 === '완독' && r.상태 !== '반려' && !done.includes(r.책));
+    return `<h2 id="dlgTitle">책이 어땠어요?</h2>
+    <label for="f책"><span>책 제목</span><input id="f책" name="책" list="mybooks" maxlength="80" required autocomplete="off" value="${books[0] ? esc(books[0].책) : ''}"></label><datalist id="mybooks">${books.map(b => `<option value="${esc(b.책)}">`).join('')}</datalist>
+    <label for="f저자"><span>지은이</span><input id="f저자" name="저자" maxlength="60" autocomplete="off" value="${books[0] ? esc(books[0].저자) : ''}"></label>
+    <fieldset><legend>별점</legend><div class="pick">${[1, 2, 3, 4, 5].map(n => `<label><input type="radio" name="별점" value="${n}" required><span>${n}점</span></label>`).join('')}</div></fieldset>
+    <label for="f글"><span>감상</span><textarea id="f글" name="글" maxlength="5000" required placeholder="기억에 남는 장면이나 내 생각을 적어요."></textarea><small class="muted num" id="count"></small></label>
+    <label class="check" for="f추천"><input id="f추천" name="추천" type="checkbox"><span>친구들에게 추천할래요</span></label><p class="muted">승인되면 추천 화면에 이름과 함께 보여요.</p>`; },
+  반려: () => `<h2 id="dlgTitle">돌려보내기</h2><label for="f말"><span>학생에게 할 말</span><input id="f말" name="말" maxlength="200" value="사진을 다시 찍어 주세요."></label>`,
+  학생추가: () => `<h2 id="dlgTitle">학생 추가</h2><label for="f목록"><span>번호와 이름</span><textarea id="f목록" name="목록" required placeholder="1 김하나&#10;2 이두리"></textarea></label><p class="muted">한 줄에 한 명씩 적어요. PIN은 자동으로 만들어져요. 실명 대신 별명을 써도 돼요.</p>`,
+  보상추가: () => `<h2 id="dlgTitle">보상 추가</h2><label for="f이름"><span>이름</span><input id="f이름" name="이름" maxlength="40" required></label><div class="grid2"><label for="f점수"><span>점수</span><input id="f점수" name="점수" type="number" min="1" required></label><label for="f수량"><span>수량</span><input id="f수량" name="수량" type="number" min="1" placeholder="비우면 제한 없음"></label></div>`
+};
+let formId = '';
+function openForm(kind, id) {
+  photo = ''; formId = id || '';
+  const record = ['도서관', '완독', '감상'].includes(kind);
+  $('#dlg').innerHTML = `<form data-form="${kind}">${FORMS[kind]()}<p class="err" role="alert"></p>
+    <div class="row" style="margin-top:20px"><button class="main">${record ? '선생님께 보내기' : kind === '반려' ? '돌려보내기' : '추가'}</button>${btn('close', '닫기')}</div></form>`;
+  $('#dlg').showModal(); if (kind === '감상') count();
+}
+function ask(title, body, act, id, label) {
+  $('#dlg').innerHTML = `<h2 id="dlgTitle">${title}</h2><p style="margin-top:12px">${body}</p><div class="row" style="margin-top:20px">${btn(act, label, { id, c: 'main' })}${btn('close', '닫기')}</div>`;
+  $('#dlg').showModal();
+}
+function count() {
+  const n = $('#f글').value.trim().length, g = S.설정.감상문글자수;
+  $('#count').textContent = n >= g ? `${n}자, 감상문 ${S.설정.감상문}점` : `${n}자, 지금은 한줄평 ${S.설정.한줄평}점. ${g - n}자를 더 쓰면 감상문 ${S.설정.감상문}점`;
+}
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .72);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- 그리기 ----------
+function render() {
+  if (!S) {
+    $('#app').innerHTML = `<div class="login"><div class="hero"><div class="seal">다음<br>도서관</div><h1>도서관 여권</h1><p>도서관마다 도장 하나, 읽은 책마다 책등 하나</p></div>
+      ${window.DEMO_API ? `<div class="demo">${btn('demo', '학생으로 체험하기', { id: '학생' })}${btn('demo', '선생님으로 체험하기', { id: '선생님' })}<p style="font-size:14px;text-align:center">체험판이에요. 이름과 기록은 모두 예시이고, 새로고침하면 처음으로 돌아가요.</p></div>`
+      : `<form data-form="login">${asTeacher ? '' : '<label for="no"><span>번호</span><input id="no" name="번호" inputmode="numeric" autocomplete="off" required></label>'}
+        <label for="pw"><span>${asTeacher ? '선생님 비밀번호' : 'PIN 네 자리'}</span><input id="pw" name="비밀번호" type="password" ${asTeacher ? '' : 'inputmode="numeric" maxlength="4"'} autocomplete="off" required></label>
+        <p class="err" role="alert"></p><button class="main">들어가기</button></form>${btn('role', asTeacher ? '학생으로 들어가기' : '선생님으로 들어가기', { c: 'flat' })}`}</div>`;
+    return;
+  }
+  const t = S.역할 === '선생님', V = t ? TEACHER : KID;
+  if (!V[view]) view = Object.keys(V)[0];
+  const x = S.통계;
+  $('#app').innerHTML = `<header><div class="wrap"><div class="top"><span>도서관 여권</span><span class="row">${btn('reload', '새로고침')}${btn('out', '나가기')}</span></div>
+    ${t ? `<h1>선생님 화면</h1>` : `<div class="row between"><h1>${esc(S.나.이름)}의 여권</h1><span class="pts num">${x.점수}점</span></div>
+    <div class="facts num">${[[x.책, '읽은 책'], [x.도서관, '도서관'], [x.대출, '빌린 책'], [x.감상, '감상']].map(f => `<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('')}</div>`}</div></header>
+    <nav aria-label="화면"><div class="wrap">${Object.keys(V).map(k => btn('view', k + (k === '확인' && S.대기.length ? ` ${S.대기.length}` : ''), { id: k, x: k === view ? 'aria-current="page"' : '' })).join('')}</div></nav>
+    <main class="wrap">${V[view]()}</main>`;
+}
+
+// ---------- 누르기 ----------
+async function run(action, payload, done) {
+  const r = await call(action, payload); if (!r) return;
+  if (r.state) { $('#dlg').close(); render(); }
+  toast(r.ok ? done || '' : r.error);
+}
+const ACTS = {
+  view(id) { view = id; render(); scrollTo(0, 0); }, rank(id) { rank = id; render(); }, period(id) { period = id; render(); },
+  form: id => openForm(id), no: id => openForm('반려', id), addkids: () => openForm('학생추가'), addreward: () => openForm('보상추가'),
+  close: () => $('#dlg').close(), role() { asTeacher = !asTeacher; render(); }, out: logout, reload: () => run('상태', {}, '새로 불러왔어요.'),
+  demo: id => run('로그인', id === '학생' ? { 번호: '7', 비밀번호: '1234' } : { 역할: '선생님', 비밀번호: 'demo' }),
+  like: id => run('찜하기', { id }),
+  buy(id) { const w = S.보상.find(x => x.id === id); ask('이 보상으로 바꿀까요?', `${esc(w.이름)}에 ${w.점수}점을 써요. 남는 점수는 ${S.쓸점수 - w.점수}점이에요.`, 'buy2', id, '바꾸기'); },
+  buy2: id => run('교환하기', { id }, '신청했어요. 선생님께 받으세요.'),
+  del: id => ask('기록을 지울까요?', '지우면 되돌릴 수 없어요.', 'del2', id, '지우기'), del2: id => run('기록지우기', { id }, '지웠어요.'),
+  ok: id => run('승인', { ids: [id] }, '승인했어요.'),
+  all() { const n = S.대기.filter(r => r.사진).length; ask(`기록 ${S.대기.length}건을 모두 승인할까요?`, n ? `사진이 있는 기록이 ${n}건 있어요.` : '점수가 바로 들어가요.', 'all2', '', '모두 승인'); },
+  all2: () => run('승인', { ids: S.대기.map(r => r.id) }, '모두 승인했어요.'),
+  undo: id => run('되돌리기', { id }, '확인할 기록으로 옮겼어요.'),
+  give: id => run('교환처리', { id, 지급: true }, '줬다고 표시했어요.'), deny: id => run('교환처리', { id, 지급: false }, '취소하고 점수를 돌려줬어요.'),
+  pin: id => ask('PIN을 새로 만들까요?', '지금 PIN은 바로 쓸 수 없게 돼요.', 'pin2', id, '새로 만들기'), pin2: id => run('PIN바꾸기', { id }, 'PIN을 바꿨어요.'),
+  toggle: id => run('학생사용', { id }), delreward: id => ask('이 보상을 뺄까요?', '이미 신청한 학생의 내역은 남아요.', 'delreward2', id, '빼기'), delreward2: id => run('보상빼기', { id }, '뺐어요.'),
+  async photo(id) {
+    const r = await call('사진', { id }); if (!r) return; if (!r.ok) return toast(r.error);
+    $('#dlg').innerHTML = `<h2 id="dlgTitle">인증 사진</h2><img src="${esc(r.사진)}" alt="학생이 올린 인증 사진" style="margin-block:12px">${btn('close', '닫기')}`; $('#dlg').showModal();
+  }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACTS[b.dataset.act](b.dataset.id); });
+document.addEventListener('input', e => { if (e.target.id === 'f글') count(); });
+let reading = null;
+document.addEventListener('change', e => {
+  if (e.target.name === '장소') { const o = e.target.value === '학교밖'; $('#outside').hidden = !o; $('#photoLabel').textContent = o ? '인증 사진 (꼭 필요해요)' : '인증 사진 (없어도 돼요)'; }
+  if (e.target.id === 'photo') {
+    const f = e.target.files[0]; photo = ''; $('#preview').innerHTML = '';
+    if (!f) { reading = null; return; }
+    const box = $('#preview');
+    const job = reading = shrink(f).then(d => { if (reading === job) { photo = d; box.innerHTML = `<img src="${d}" alt="고른 사진" style="margin-top:8px;max-height:220px;object-fit:contain">`; } })
+      .catch(() => { box.innerHTML = '<p class="err">사진을 열 수 없어요. 다른 사진을 골라 주세요.</p>'; });
+  }
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, kind = f.dataset.form, p = Object.fromEntries(new FormData(f)), err = f.querySelector('.err:last-of-type');
+  err.textContent = '';
+  let action = kind, body = p, done = '추가했어요.';
+  if (kind === 'login') { action = '로그인'; done = ''; if (asTeacher) p.역할 = '선생님'; }
+  else if (kind === 'settings') { action = '설정저장'; body = { 값: p }; done = '저장했어요.'; }
+  else if (kind === '반려') { p.id = formId; done = '돌려보냈어요.'; }
+  else if (['도서관', '완독', '감상'].includes(kind)) {
+    action = '기록하기'; p.종류 = kind; done = '보냈어요. 선생님이 확인하면 점수가 들어와요.';
+    if (kind === '도서관') { if (reading) await reading; if (photo) p.사진 = photo; }
+  }
+  const r = await call(action, body); if (!r) return;
+  if (!r.ok) { err.textContent = r.error; return; }
+  $('#dlg').close(); render(); toast(done);
+});
+
+token = keep.get();
+if (token && !window.DEMO_API) { $('#app').innerHTML = '<p class="wrap" style="padding-block:48px">여권을 펼치고 있어요…</p>'; call('상태').then(r => { if (r && !r.ok) { logout(); toast(r.error); } else if (r) render(); }); }
+else render();
+}
+</script>
+</body>
+</html>
