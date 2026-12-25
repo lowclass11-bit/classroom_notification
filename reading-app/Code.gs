@@ -13,19 +13,22 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-// 화면에서 부르는 함수는 이것 하나예요. 동시에 써도 엉키지 않게 한 명씩 처리해요.
+// 화면에서 부르는 함수는 이것 하나예요.
+// 저장할 때만 한 명씩 처리하고, 보기만 할 때는 기다리지 않아요. 전교생이 함께 써도 덜 막혀요.
 function api(action, token, payload) {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(25000)) return { ok: false, error: '지금 많이 몰렸어요. 잠시 뒤 다시 해 주세요.' };
+  const store = makeStore_();
+  const viewOnly = ['상태', '로그인', '사진'].includes(action) && store.ready();
+  const lock = viewOnly ? null : LockService.getScriptLock();
+  if (lock && !lock.tryLock(25000)) return { ok: false, error: '지금 많이 몰렸어요. 잠시 뒤 다시 해 주세요.' };
   try {
-    const result = handle(makeStore_(), action, token, payload);
-    SpreadsheetApp.flush();
+    const result = handle(store, action, token, payload);
+    if (lock) SpreadsheetApp.flush();
     return result;
   } catch (e) {
     console.error(e);
     return { ok: false, error: '시트를 여는 데 문제가 생겼어요. 선생님께 알려 주세요.' };
   } finally {
-    lock.releaseLock();
+    if (lock) lock.releaseLock();
   }
 }
 
@@ -76,6 +79,21 @@ function makeStore_() {
 
   const store = {
     read,
+    // 시트가 모두 있고, 예전 시트라면 새로 생긴 칸의 제목도 채워져 있는지 확인해요.
+    ready: () => Object.keys(TABLES).every(name => {
+      const sh = ss.getSheetByName(name), n = TABLES[name].length;
+      if (!sh) return false;
+      if (sh.getRange(1, n, 1, 1).getDisplayValues()[0][0] !== TABLES[name][n - 1]) sh.getRange(1, 1, 1, n).setValues([TABLES[name]]);
+      return true;
+    }),
+    insertMany(name, list) {
+      if (!list.length) return;
+      read(name);
+      const sh = sheetOf(name), cols = TABLES[name], row = sh.getLastRow() + 1, need = row + list.length - 1 - sh.getMaxRows();
+      if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need + 100);
+      sh.getRange(row, 1, list.length, cols.length).setNumberFormat('@').setValues(list.map(o => cols.map(c => cell(o[c]))));
+      delete loaded[name];
+    },
     insert(name, obj) {
       read(name);
       const sh = sheetOf(name), row = sh.getLastRow() + 1;

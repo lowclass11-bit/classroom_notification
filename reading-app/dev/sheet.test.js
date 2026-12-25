@@ -53,9 +53,9 @@ test('비밀번호를 안 정하면 선생님도 못 들어감', () => {
 test('학생 추가부터 승인, 삭제까지 시트에 저장됨', () => {
   const { api, tabs, files } = world('pw');
   const t = okay(api('로그인', null, { 역할: '선생님', 비밀번호: 'pw' })).token;
-  const kids = okay(api('학생추가', t, { 목록: '1 가온\n2 나래' })).state.학생;
+  const kids = okay(api('학생추가', t, { 목록: '20301 가온\n20302 나래' })).state.학생;
   assert.equal(tabs.학생.g.length, 3);
-  const k = okay(api('로그인', null, { 번호: '1', 비밀번호: kids[0].PIN })).token;
+  const k = okay(api('로그인', null, { 번호: '20301', 비밀번호: kids[0].PIN })).token;
   okay(api('기록하기', k, { 종류: '도서관', 장소: '학교밖', 도서관: '=HYPERLINK("x")', 사진: 'data:image/jpeg;base64,AAAA' }));
   let s = okay(api('기록하기', k, { 종류: '완독', 책: '책', 쪽수: 100 })).state;
   assert.equal(s.기록[1].도서관, '=HYPERLINK("x")');

@@ -7,6 +7,7 @@ function memoryStore(db, opt) {
     db: db,
     read: function (t) { return db[t]; },
     insert: function (t, o) { db[t].push(text(o)); },
+    insertMany: function (t, l) { l.forEach(function (o) { db[t].push(text(o)); }); },
     update: function (t, id, p) { Object.assign(db[t].find(function (x) { return x.id === id; }), text(p)); },
     remove: function (t, id) { db[t] = db[t].filter(function (x) { return x.id !== id; }); },
     getCache: function (k) { return cache[k]; },

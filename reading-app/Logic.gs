@@ -2,7 +2,7 @@
 // 시트를 직접 만지지 않아요. 저장은 store가 맡아서, 체험판과 테스트도 이 파일을 그대로 써요.
 
 var TABLES = {
-  학생: ['id', '이름', 'PIN', '사용'],
+  학생: ['id', '이름', 'PIN', '사용', '반'],
   기록: ['id', '학생', '종류', '날짜', '도서관', '장소', '권수', '책', '저자', '쪽수', '별점',
     '글', '추천', '사진', '상태', '점수', '선생님말', '등록', '지역'],
   찜: ['id', '학생', '기록'],
@@ -43,6 +43,22 @@ function int(v) { var n = parseInt(v, 10); return isNaN(n) ? 0 : n; }
 function squash(s) { return String(s).replace(/\s+/g, '').toLowerCase(); }
 function studentNo(v) { return str(v, 10).replace(/^0+(?=.)/, ''); }
 function pin4(v) { return ('0000' + str(v, 4)).slice(-4); }
+/** "2-3", "2학년 3반" → "2-3" */
+function className(v) { var m = str(v, 20).match(/(\d)\D+(\d{1,2})/); return m ? m[1] + '-' + int(m[2]) : ''; }
+/** 학번에서 반을 읽어요. 20315 → 2-3, 2315 → 2-3 */
+function classOf(id) {
+  var m = String(id).match(/^(\d)(\d{1,2})(\d{2})$/);
+  return m ? m[1] + '-' + int(m[2]) : '';
+}
+function classSort(a, b) {
+  var x = a.split('-'), y = b.split('-');
+  return int(x[0]) - int(y[0]) || int(x[1]) - int(y[1]);
+}
+function groupBy(rows, key) {
+  var m = {};
+  rows.forEach(function (r) { (m[r[key]] = m[r[key]] || []).push(r); });
+  return m;
+}
 function newPin() { return ('0000' + Math.floor(Math.random() * 10000)).slice(-4); }
 
 function getSettings(store) {
@@ -124,27 +140,70 @@ function towerOf(finished) {
 
 var RANK_KEYS = ['점수', '학교밖', '책', '대출', '감상'];
 
-function ranksOf(students, approved, s, meId) {
+function ranksOf(students, byStudent, s, meId, month) {
   var by = students.map(function (st) {
-    return {
-      id: st.id, 이름: st['이름'],
-      t: statsOf(approved.filter(function (r) { return r['학생'] === st.id; }), s)
-    };
+    var rows = byStudent[st.id] || [];
+    if (month) rows = rows.filter(function (r) { return r['날짜'].slice(0, 7) === month; });
+    return { id: st.id, 이름: st['이름'], 반: st['반'], t: statsOf(rows, s) };
   });
   var out = {};
   RANK_KEYS.forEach(function (k) {
     var rows = by.filter(function (b) { return b.t[k] > 0; })
       .sort(function (a, b) { return b.t[k] - a.t[k]; });
-    var full = rows.map(function (b) {
-      return {
-        순위: 1 + rows.filter(function (x) { return x.t[k] > b.t[k]; }).length,
-        이름: b['이름'], 값: b.t[k], 나: b.id === meId
-      };
-    });
+    var place = 0;
     // 아래 순위는 공개하지 않아요. 앞의 다섯 명과 내 자리만 보내요.
-    out[k] = full.filter(function (x, i) { return i < 5 || x['나']; });
+    out[k] = rows.map(function (b, i) {
+      if (!i || b.t[k] < rows[i - 1].t[k]) place = i + 1;
+      return { 순위: place, 이름: b['이름'], 반: b['반'], 값: b.t[k], 나: b.id === meId };
+    }).filter(function (x, i) { return i < 5 || x['나']; });
   });
   return out;
+}
+
+/**
+ * 반별 영토 전쟁. 학생 한 명이 도서관 한 곳을 정복하면 그 지역의 우리 반 점수가 1점 올라요.
+ * 날짜순으로 다시 셈해서, 주인 반의 점수를 넘는 순간 주인이 바뀌어요. 동점이면 먼저 차지한 반이 지켜요.
+ */
+function warOf(students, approved, start) {
+  var cls = {}, size = {}, seen = {}, regions = {}, log = [];
+  students.forEach(function (x) {
+    if (!x['반']) return;
+    cls[x.id] = x['반']; size[x['반']] = (size[x['반']] || 0) + 1;
+  });
+  approved.filter(function (r) {
+    return r['장소'] === '학교밖' && r['지역'] && cls[r['학생']] && (!start || r['날짜'] >= start);
+  }).sort(function (a, b) {
+    var x = a['날짜'] + a['등록'], y = b['날짜'] + b['등록'];
+    return x < y ? -1 : x > y ? 1 : 0;
+  }).forEach(function (r) {
+    var once = r['학생'] + '|' + libKey(r), k = 'r:' + squash(r['지역']), c = cls[r['학생']];
+    if (seen[once]) return;
+    seen[once] = 1;
+    var g = regions[k] = regions[k] || { 지역: r['지역'], 주인: '', 점수: {} };
+    g['점수'][c] = (g['점수'][c] || 0) + 1;
+    if (c !== g['주인'] && g['점수'][c] > (g['점수'][g['주인']] || 0)) {
+      log.push({ 날짜: r['날짜'], 지역: g['지역'], 반: c, 전주인: g['주인'] });
+      g['주인'] = c;
+    }
+  });
+  var list = Object.keys(regions).map(function (k) { return regions[k]; });
+  var table = Object.keys(size).sort(classSort).map(function (c) {
+    var o = { 반: c, 명수: size[c], 영토: 0, 점수: 0 };
+    list.forEach(function (g) { if (g['주인'] === c) o['영토']++; o['점수'] += g['점수'][c] || 0; });
+    return o;
+  });
+  table.forEach(function (a) {
+    a['순위'] = 1 + table.filter(function (b) {
+      return b['영토'] > a['영토'] || (b['영토'] === a['영토'] && b['점수'] > a['점수']);
+    }).length;
+  });
+  table.sort(function (a, b) { return a['순위'] - b['순위']; });
+  return { 시작: start || '', 지역: list, 반: table, 전황: log.slice(-15).reverse() };
+}
+
+function seasonStart(store) {
+  var r = store.read('설정').filter(function (x) { return x.id === '시즌시작'; })[0];
+  return r && /^\d{4}-\d{2}-\d{2}$/.test(r['값']) ? r['값'] : '';
 }
 
 function live(exchanges) { return exchanges.filter(function (x) { return x['상태'] !== '거절'; }); }
@@ -174,37 +233,38 @@ function balanceOf(store, id) {
 function studentState(store, me) {
   var s = getSettings(store), today = store.today();
   var students = store.read('학생').filter(function (x) { return x['사용'] !== 'N'; });
-  var active = {};
-  students.forEach(function (x) { active[x.id] = x['이름']; });
-  var approved = byStatus(store, '승인');
+  var active = {}, klass = {};
+  students.forEach(function (x) { active[x.id] = x; if (x['반'] === me['반']) klass[x.id] = 1; });
+  var classmates = students.filter(function (x) { return klass[x.id]; });
+  var approved = byStatus(store, '승인').filter(function (r) { return active[r['학생']]; });
+  var ours = approved.filter(function (r) { return klass[r['학생']]; }), byStudent = groupBy(approved, '학생');
   var mine = store.read('기록').filter(function (r) { return r['학생'] === me.id; });
   var stats = statsOf(mine.filter(function (r) { return r['상태'] === '승인'; }), s);
   var likes = store.read('찜'), libs = {};
   // 우리 반 지도에는 누가 갔는지 빼고 몇 명이 갔는지만 보내요.
-  approved.forEach(function (r) {
-    if (r['장소'] !== '학교밖' || !active[r['학생']]) return;
+  ours.forEach(function (r) {
+    if (r['장소'] !== '학교밖') return;
     var k = libKey(r);
     if (!libs[k]) libs[k] = { 도서관: r['도서관'], 지역: r['지역'], who: {} };
     libs[k].who[r['학생']] = 1;
   });
   return {
-    역할: '학생', today: today, 설정: s, 나: { id: me.id, 이름: me['이름'] },
+    역할: '학생', today: today, 설정: s, 나: { id: me.id, 이름: me['이름'], 반: me['반'] },
     통계: stats, 쓸점수: Math.max(0, balanceOf(store, me.id)), 배지: badgesOf(stats),
     기록: mine.slice().reverse(),
-    탑: towerOf(approved.filter(function (r) { return r['종류'] === '완독'; })),
+    탑: towerOf(ours.filter(function (r) { return r['종류'] === '완독'; })),
     순위: {
-      이번달: ranksOf(students, approved.filter(function (r) {
-        return r['날짜'].slice(0, 7) === today.slice(0, 7);
-      }), s, me.id),
-      전체: ranksOf(students, approved, s, me.id)
+      '우리 반': { 이번달: ranksOf(classmates, byStudent, s, me.id, today.slice(0, 7)), 전체: ranksOf(classmates, byStudent, s, me.id) },
+      전교: { 이번달: ranksOf(students, byStudent, s, me.id, today.slice(0, 7)), 전체: ranksOf(students, byStudent, s, me.id) }
     },
+    전쟁: warOf(students, approved, seasonStart(store)),
     추천: approved.filter(function (r) {
-      return r['종류'] === '감상' && r['추천'] === 'Y' && active[r['학생']];
+      return r['종류'] === '감상' && r['추천'] === 'Y';
     }).slice(-60).reverse().map(function (r) {
       var l = likes.filter(function (x) { return x['기록'] === r.id; });
       return {
         id: r.id, 책: r['책'], 저자: r['저자'], 별점: int(r['별점']), 글: r['글'],
-        이름: active[r['학생']], 내글: r['학생'] === me.id, 찜: l.length,
+        이름: active[r['학생']]['이름'], 반: active[r['학생']]['반'], 내글: r['학생'] === me.id, 찜: l.length,
         내찜: l.some(function (x) { return x['학생'] === me.id; })
       };
     }),
@@ -216,34 +276,48 @@ function studentState(store, me) {
   };
 }
 
-function teacherState(store) {
-  var s = getSettings(store), all = store.read('기록'), names = {};
-  var approved = byStatus(store, '승인');
-  var students = store.read('학생').map(function (x) {
-    names[x.id] = x['이름'];
+/** 반을 고르면 그 반의 학생, 기록, 신청만 보내요. '전체'면 모두 보내되 많으면 학생 목록은 빼요. */
+function teacherState(store, pick) {
+  var s = getSettings(store), names = {}, klass = {}, wait = {};
+  var everyone = store.read('학생').slice().sort(function (a, b) { return classSort(a['반'], b['반']) || int(a.id) - int(b.id); });
+  everyone.forEach(function (x) { names[x.id] = x['이름']; klass[x.id] = x['반']; });
+  var classes = Object.keys(groupBy(everyone, '반')).sort(classSort);
+  if (classes.indexOf(pick) < 0) pick = '전체';
+  function mine(id) { return pick === '전체' || klass[id] === pick; }
+  byStatus(store, '대기').forEach(function (r) { var c = klass[r['학생']] || ''; wait[c] = (wait[c] || 0) + 1; });
+  var all = store.read('기록').filter(function (r) { return mine(r['학생']); });
+  var approved = all.filter(function (r) { return r['상태'] === '승인'; }), byStudent = groupBy(approved, '학생');
+  var active = everyone.filter(function (x) { return x['사용'] !== 'N'; }), hide = pick === '전체' && everyone.length > 60;
+  var spent = {};
+  live(store.read('교환')).forEach(function (x) { spent[x['학생']] = (spent[x['학생']] || 0) + int(x['점수']); });
+  var students = (hide ? [] : everyone).filter(function (x) { return mine(x.id); }).map(function (x) {
+    var t = statsOf(byStudent[x.id] || [], s);
     return {
       id: x.id, 이름: x['이름'], PIN: pin4(x['PIN']), 사용: x['사용'] !== 'N',
-      통계: statsOf(approved.filter(function (r) { return r['학생'] === x.id; }), s),
-      쓸점수: balanceOf(store, x.id)
+      통계: t, 반: x['반'],
+      쓸점수: t['점수'] - (spent[x.id] || 0)
     };
   });
   function view(r) {
     var o = {};
     TABLES['기록'].forEach(function (k) { o[k] = r[k]; });
-    o['이름'] = names[r['학생']] || r['학생'];
+    o['이름'] = names[r['학생']] || r['학생']; o['반'] = klass[r['학생']] || '';
     if (r['상태'] === '대기') {
-      o['점수'] = scoreOf(r, approved.filter(function (a) { return a['학생'] === r['학생']; }), s);
+      o['점수'] = scoreOf(r, byStudent[r['학생']] || [], s);
     }
     return o;
   }
+  var waiting = all.filter(function (r) { return r['상태'] === '대기'; });
   return {
-    역할: '선생님', today: store.today(), 설정: s,
+    역할: '선생님', today: store.today(), 설정: s, 고른반: pick, 학생수: active.length, 학생숨김: hide,
+    반목록: classes.map(function (c) { return { 반: c, 대기: wait[c] || 0 }; }), 대기수: waiting.length,
+    전쟁: warOf(active, byStatus(store, '승인'), seasonStart(store)),
     설정설명: DEFAULT_SETTINGS.map(function (d) { return { id: d[0], 설명: d[2] }; }),
-    대기: all.filter(function (r) { return r['상태'] === '대기'; }).map(view),
+    대기: waiting.slice(0, 50).map(view),
     처리: all.filter(function (r) { return r['상태'] !== '대기'; }).slice(-30).reverse().map(view),
     학생: students, 보상: rewardsOf(store),
-    교환: store.read('교환').slice().reverse().map(function (x) {
-      return { id: x.id, 이름: names[x['학생']] || x['학생'], 보상: x['이름'], 점수: int(x['점수']), 상태: x['상태'] };
+    교환: store.read('교환').filter(function (x) { return mine(x['학생']); }).slice(-200).reverse().map(function (x) {
+      return { id: x.id, 이름: names[x['학생']] || x['학생'], 반: klass[x['학생']] || '', 보상: x['이름'], 점수: int(x['점수']), 상태: x['상태'] };
     })
   };
 }
@@ -364,19 +438,30 @@ var TEACHER_ACTIONS = {
     store.update('기록', find(store, '기록', p.id).id, { 상태: '대기', 점수: 0, 선생님말: '' });
   },
   학생추가: function (store, p) {
-    var have = {}, add = [];
+    var have = {}, add = [], given = className(p['학년반']);
+    if (str(p['학년반']) && !given) fail('반을 "2-3"처럼 적어 주세요.');
     store.read('학생').forEach(function (x) { have[x.id] = 1; });
     String(p['목록'] || '').split('\n').forEach(function (line) {
       if (!line.trim()) return;
-      var m = line.trim().match(/^(\d{1,10})[\s,.]+(.+)$/);
-      if (!m) fail('"' + line.trim().slice(0, 20) + '" 줄을 "번호 이름"으로 적어 주세요.');
-      var id = studentNo(m[1]);
+      var m = line.trim().match(/^(\d{1,5})[\s,.]+(.+)$/), bad = '"' + line.trim().slice(0, 20) + '" 줄을 ';
+      if (!m) fail(bad + '"20315 이름"처럼 적어 주세요.');
+      var id = studentNo(m[1]), c = classOf(id);
+      if (!c) {
+        if (!given || id.length > 2) fail(bad + '학번으로 적거나, 위에 반을 적어 주세요.');
+        var g = given.split('-');
+        id = g[0] + ('0' + g[1]).slice(-2) + ('0' + id).slice(-2); c = given;
+      }
       if (have[id]) fail(id + '번은 이미 있어요.');
       have[id] = 1;
-      add.push({ id: id, 이름: str(m[2], 20), PIN: newPin(), 사용: 'Y' });
+      add.push({ id: id, 이름: str(m[2], 20), PIN: newPin(), 사용: 'Y', 반: c });
     });
     if (!add.length) fail('추가할 학생을 적어 주세요.');
-    add.forEach(function (a) { store.insert('학생', a); });
+    store.insertMany('학생', add);
+  },
+  새시즌: function (store) {
+    var row = { 값: store.today(), 설명: '영토 전쟁은 이 날짜부터 셈해요' };
+    if (store.read('설정').some(function (r) { return r.id === '시즌시작'; })) store.update('설정', '시즌시작', row);
+    else store.insert('설정', { id: '시즌시작', 값: row['값'], 설명: row['설명'] });
   },
   PIN바꾸기: function (store, p) { store.update('학생', find(store, '학생', p.id).id, { PIN: newPin() }); },
   학생사용: function (store, p) {
@@ -427,7 +512,7 @@ function login(store, p) {
   }
   if (!ok) {
     store.setCache(key, String(fails + 1), 300);
-    fail(teacher ? '비밀번호가 맞지 않아요.' : '번호나 PIN이 맞지 않아요.');
+    fail(teacher ? '비밀번호가 맞지 않아요.' : '학번이나 PIN이 맞지 않아요.');
   }
   var token = store.newId() + store.newId();
   store.setCache('token:' + token, JSON.stringify({ t: teacher, id: id, k: secret }), 21600);
@@ -456,7 +541,7 @@ function handle(store, action, token, p) {
     var table = who.t ? TEACHER_ACTIONS : STUDENT_ACTIONS;
     if (!Object.prototype.hasOwnProperty.call(table, action)) fail('할 수 없는 일이에요.');
     if (who.t) table[action](store, p); else table[action](store, me, p);
-    return { ok: true, token: token, state: who.t ? teacherState(store) : studentState(store, me) };
+    return { ok: true, token: token, state: who.t ? teacherState(store, str(p['반'], 10)) : studentState(store, me) };
   } catch (e) {
     if (e.user) return { ok: false, error: e.message };
     if (store.log) store.log(e);

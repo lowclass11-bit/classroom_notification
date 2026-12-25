@@ -6,7 +6,7 @@ const JPG = 'data:image/jpeg;base64,AAAA';
 
 function setup() {
   const store = memoryStore({
-    학생: [{ id: '1', 이름: '가온', PIN: '0123', 사용: 'Y' }, { id: '2', 이름: '나래', PIN: '2222', 사용: 'Y' }],
+    학생: [{ id: '1', 이름: '가온', PIN: '0123', 사용: 'Y', 반: '2-3' }, { id: '2', 이름: '나래', PIN: '2222', 사용: 'Y', 반: '2-3' }],
     보상: [{ id: 'w', 이름: '책갈피', 점수: 50, 수량: '1', 사용: 'Y' }]
   }, { today: '2026-12-25', password: 'secret' });
   const go = (tok) => (a, p) => handle(store, a, tok, p);
@@ -102,20 +102,74 @@ test('반려와 되돌리기', () => {
 });
 test('학생 추가는 한 줄이라도 틀리면 아무도 넣지 않음', () => {
   const { t } = setup();
-  assert.equal(t('학생추가', { 목록: '3 다솜\n엉뚱' }).ok, false);
+  assert.equal(t('학생추가', { 학년반: '2-3', 목록: '3 다솜\n엉뚱' }).ok, false);
   assert.equal(okay(t('상태')).학생.length, 2);
-  const s = okay(t('학생추가', { 목록: '03 다솜\n4, 라온' })).학생;
-  assert.deepEqual(s.slice(2).map(x => [x.id, x.이름]), [['3', '다솜'], ['4', '라온']]);
+  assert.match(t('학생추가', { 목록: '3 다솜' }).error, /반/);
+  const s = okay(t('학생추가', { 학년반: '2학년 3반', 목록: '03 다솜\n4, 라온\n11207\t마루' })).학생;
+  assert.deepEqual(s.map(x => [x.id, x.이름, x.반]), [['11207', '마루', '1-12'], ['1', '가온', '2-3'], ['2', '나래', '2-3'], ['20303', '다솜', '2-3'], ['20304', '라온', '2-3']]);
 });
 test('순위: 다섯 명과 나만, 동점은 같은 순위', () => {
   const { a, t } = setup();
-  okay(t('학생추가', { 목록: '3 다\n4 라\n5 마\n6 바\n7 사' }));
+  okay(t('학생추가', { 학년반: '2-3', 목록: '3 다\n4 라\n5 마\n6 바\n7 사' }));
   okay(a('기록하기', { 종류: '완독', 책: 'X', 쪽수: 100 }));
   approveAll(t);
-  const r = okay(a('상태')).순위.전체.책;
-  assert.deepEqual(r, [{ 순위: 1, 이름: '가온', 값: 1, 나: true }]);
+  const r = okay(a('상태')).순위['우리 반'].전체.책;
+  assert.deepEqual(r, [{ 순위: 1, 이름: '가온', 반: '2-3', 값: 1, 나: true }]);
 });
 test('책탑 높이', () => {
   const w = towerOf([{ 책: 'a', 쪽수: '200' }, { 책: 'b', 쪽수: '' }]);
   assert.equal(w.cm, 2.4); assert.equal(w.다음.이름, '교실 책상');
+});
+
+function school() {
+  const w = setup();
+  w.store.db.학생.push({ id: '10101', 이름: '적1', PIN: '1111', 사용: 'Y', 반: '1-1' }, { id: '10102', 이름: '적2', PIN: '1112', 사용: 'Y', 반: '1-1' });
+  const kid = (no, pin) => { const tok = handle(w.store, '로그인', null, { 번호: no, 비밀번호: pin }).token; return (a, p) => handle(w.store, a, tok, p); };
+  return { ...w, x: kid('10101', '1111'), y: kid('10102', '1112') };
+}
+const go = (who, day, lib, area = '울산 남구') => okay(who('기록하기', visit({ 날짜: '2026-12-' + day, 도서관: lib, 지역: area, 책: '' })));
+test('영토 전쟁: 동점이면 지키고, 넘으면 빼앗음', () => {
+  const { a, b, x, y, t } = school();
+  go(a, 10, 'L1'); go(x, 11, 'L1'); approveAll(t);
+  let w = okay(a('상태')).전쟁;
+  assert.equal(w.지역[0].주인, '2-3'); assert.deepEqual(w.지역[0].점수, { '2-3': 1, '1-1': 1 });
+  go(x, 12, 'L1'); approveAll(t);
+  assert.equal(okay(a('상태')).전쟁.지역[0].주인, '2-3', '같은 도서관을 또 가도 점수가 안 오름');
+  go(y, 13, 'L1'); go(b, 14, 'L9', '__proto__'); approveAll(t);
+  w = okay(a('상태')).전쟁;
+  assert.equal(w.지역[0].주인, '1-1');
+  assert.deepEqual(w.전황.find(l => l.전주인), { 날짜: '2026-12-13', 지역: '울산 남구', 반: '1-1', 전주인: '2-3' });
+  assert.deepEqual(w.반.map(c => [c.반, c.영토, c.점수, c.순위]), [['1-1', 1, 2, 1], ['2-3', 1, 2, 1]]);
+});
+test('영토 전쟁: 새 시즌은 영토만 비우고 개인 점수는 그대로', () => {
+  const { a, x, t, store } = school();
+  go(a, 10, 'L1'); go(x, 25, 'L2', '부산 중구'); approveAll(t);
+  okay(t('새시즌', {}));
+  const s = okay(a('상태'));
+  assert.equal(s.전쟁.시작, '2026-12-25'); assert.deepEqual(s.전쟁.지역.map(r => r.지역), ['부산 중구']);
+  assert.equal(s.통계.점수, 50); assert.equal(a('새시즌', {}).ok, false);
+  okay(t('새시즌', {})); assert.equal(store.db.설정.length, 1);
+});
+test('다른 반: 반 지도와 반 순위에는 안 섞이고, 전교 순위에는 나옴', () => {
+  const { a, x, t } = school();
+  go(x, 20, 'L5'); approveAll(t);
+  const s = okay(a('상태'));
+  assert.equal(s.우리반정복.length, 0); assert.equal(s.순위['우리 반'].전체.점수.length, 0);
+  assert.equal(s.순위.전교.전체.점수[0].반, '1-1');
+});
+test('선생님이 반을 고르면 그 반 기록만 보임', () => {
+  const { a, x, t } = school();
+  go(a, 20, 'L1'); go(x, 20, 'L1');
+  const s = okay(t('상태', { 반: '1-1' }));
+  assert.deepEqual(s.대기.map(r => r.이름), ['적1']); assert.equal(s.학생.length, 2);
+  assert.deepEqual(s.반목록, [{ 반: '1-1', 대기: 1 }, { 반: '2-3', 대기: 1 }]);
+});
+test('전교생 900명, 기록 1만 2천 건도 빠르게 계산', () => {
+  const { store, a, t } = setup(), R = [];
+  for (let i = 0; i < 900; i++) store.db.학생.push({ id: 'z' + i, 이름: 'n' + i, PIN: '1', 사용: 'Y', 반: (1 + i % 3) + '-' + (1 + i % 10) });
+  for (let i = 0; i < 12000; i++) R.push({ id: 'r' + i, 학생: 'z' + i % 900, 종류: i % 3 ? '완독' : '도서관', 날짜: '2026-12-' + (10 + i % 15), 도서관: 'L' + i % 300, 지역: 'R' + i % 43, 장소: i % 3 ? '' : '학교밖', 권수: '1', 책: 'b' + i, 쪽수: '200', 상태: '승인', 점수: '20', 글: '', 등록: '' });
+  store.db.기록 = R;
+  const t0 = Date.now(); const s = okay(a('상태')), t1 = Date.now(); const u = okay(t('상태')), t2 = Date.now();
+  console.log(`학생 ${t1 - t0}ms ${JSON.stringify(s).length}자, 선생님 ${t2 - t1}ms ${JSON.stringify(u).length}자`);
+  assert.ok(t2 - t0 < 3000); assert.equal(u.학생숨김, true);
 });
