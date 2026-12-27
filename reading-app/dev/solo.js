@@ -29,7 +29,7 @@ function soloApi(kv, clock) {
     if (!/^[\w-]{1,40}$/.test(r.id) || KINDS.indexOf(r['종류']) < 0) return null;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r['날짜']) || isNaN(Date.parse(r['날짜'])) || r['날짜'] > today()) return null;
     if (r['종류'] === '도서관' ? !r['도서관'] : !r['책']) return null;
-    r['학생'] = '나'; r['선생님말'] = ''; r['추천'] = r['추천'] === 'Y' ? 'Y' : '';
+    r['학생'] = '나'; r['선생님말'] = r['위치'] = r['코드'] = r['지문'] = ''; r['추천'] = r['추천'] === 'Y' ? 'Y' : '';
     r['장소'] = r['종류'] !== '도서관' ? '' : r['장소'] === '학교밖' ? '학교밖' : '교내';
     r['별점'] = r['종류'] === '감상' ? Math.max(1, Math.min(5, int(r['별점']))) : '';
     r['쪽수'] = r['종류'] === '완독' ? Math.max(1, Math.min(3000, int(r['쪽수']))) : '';
@@ -103,7 +103,7 @@ function soloApi(kv, clock) {
     c.store = open(data, change);
     var s = studentState(c.store, c.store.read('학생')[0]);
     // 여럿이 쓸 때만 필요한 것은 보내지 않아요.
-    ['순위', '추천', '보상', '교환', '우리반정복', '쓸점수'].forEach(function (k) { delete s[k]; });
+    ['순위', '추천', '보상', '교환', '우리반정복', '쓸점수', '인증코드'].forEach(function (k) { delete s[k]; });
     s['역할'] = '개인'; s['목표'] = int(data['목표']); s['백업'] = data['백업'] || ''; s['새기록'] = int(data['새기록']); s['임시'] = !!kv.temporary;
     out.state = s; return out;
   }

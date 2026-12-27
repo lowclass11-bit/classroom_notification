@@ -7,7 +7,7 @@ window.SOLO = (function () {
 var TABLES = {
   학생: ['id', '이름', 'PIN', '사용', '반'],
   기록: ['id', '학생', '종류', '날짜', '도서관', '장소', '권수', '책', '저자', '쪽수', '별점',
-    '글', '추천', '사진', '상태', '점수', '선생님말', '등록', '지역'],
+    '글', '추천', '사진', '상태', '점수', '선생님말', '등록', '지역', '위치', '코드', '지문'],
   찜: ['id', '학생', '기록'],
   보상: ['id', '이름', '점수', '수량', '사용'],
   교환: ['id', '학생', '보상', '이름', '점수', '상태', '등록'],
@@ -17,6 +17,7 @@ var TABLES = {
 var DEFAULT_SETTINGS = [
   ['학교밖방문', 30, '학교 밖 도서관에 다녀오면'],
   ['새도서관', 20, '처음 가 본 학교 밖 도서관이면 추가로'],
+  ['위치인증', 10, '도서관에서 위치 인증을 하면 추가로'],
   ['교내방문', 5, '학교 도서관에 다녀오면'],
   ['대출', 5, '빌린 책 한 권마다'],
   ['대출최대권수', 5, '한 번에 점수를 주는 최대 권수'],
@@ -76,6 +77,28 @@ function getSettings(store) {
 /** 같은 이름의 도서관이 여러 곳에 있어서 지역까지 붙여 구분해요. */
 function libKey(r) { return squash(r['도서관']) + '|' + squash(r['지역']); }
 
+// ---------- 다녀온 것을 확인하는 장치 ----------
+/** 학생마다 날마다 바뀌는 네 글자. 종이에 써서 사진에 함께 찍어요. 헷갈리는 글자(0, O, 1, I)는 쓰지 않아요. */
+function dayCode(me, date) {
+  var h = 2166136261, t = me.id + '|' + pin4(me['PIN']) + '|' + date, out = '', abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (var i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507); h = (h ^ (h >>> 13)) >>> 0;
+  for (i = 0; i < 4; i++) { out += abc[h % 32]; h = Math.floor(h / 32); }
+  return out;
+}
+var BITS = {};
+'0123456789abcdef'.split('').forEach(function (a, i) { BITS[a] = i; });
+/** 사진 지문 두 개가 거의 같은지. 크기를 줄이거나 조금 잘라 낸 사진도 알아봐요(256칸 가운데 40칸까지). */
+function samePhoto(a, b) {
+  var diff = 0;
+  for (var i = 0; i < 64; i++) {
+    for (var x = BITS[a[i]] ^ BITS[b[i]]; x; x &= x - 1) diff++;
+    if (diff > 40) return false;
+  }
+  return true;
+}
+function isPrint(v) { return /^[0-9a-f]{64}$/.test(v || ''); }
+
 function isReport(r, s) { return r['글'].length >= s['감상문글자수']; }
 
 /** 기록 한 건의 점수. others는 같은 학생의 이미 승인된 다른 기록이에요. */
@@ -86,7 +109,7 @@ function scoreOf(r, others, s) {
     var been = others.some(function (o) {
       return o['종류'] === '도서관' && libKey(o) === libKey(r);
     });
-    return p + s['학교밖방문'] + (been ? 0 : s['새도서관']);
+    return p + s['학교밖방문'] + (String(r['위치'] || '') !== '' ? s['위치인증'] : 0) + (been ? 0 : s['새도서관']);
   }
   if (r['종류'] === '완독') return s['완독'];
   return (isReport(r, s) ? s['감상문'] : s['한줄평']) + (r['추천'] === 'Y' ? s['추천'] : 0);
@@ -253,6 +276,7 @@ function studentState(store, me) {
   });
   return {
     역할: '학생', today: today, 설정: s, 나: { id: me.id, 이름: me['이름'], 반: me['반'] },
+    인증코드: dayCode(me, today),
     통계: stats, 쓸점수: Math.max(0, balanceOf(store, me.id)), 배지: badgesOf(stats),
     기록: mine.slice().reverse(),
     탑: towerOf(ours.filter(function (r) { return r['종류'] === '완독'; })),
@@ -301,12 +325,15 @@ function teacherState(store, pick) {
       쓸점수: t['점수'] - (spent[x.id] || 0)
     };
   });
+  var prints = store.read('기록').filter(function (r) { return isPrint(r['지문']); });
   function view(r) {
     var o = {};
     TABLES['기록'].forEach(function (k) { o[k] = r[k]; });
     o['이름'] = names[r['학생']] || r['학생']; o['반'] = klass[r['학생']] || '';
     if (r['상태'] === '대기') {
       o['점수'] = scoreOf(r, byStudent[r['학생']] || [], s);
+      var twin = isPrint(r['지문']) && prints.filter(function (x) { return x.id !== r.id && samePhoto(x['지문'], r['지문']); })[0];
+      if (twin) o['같은사진'] = { 이름: names[twin['학생']] || twin['학생'], 반: klass[twin['학생']] || '', 날짜: twin['날짜'], 도서관: twin['도서관'] };
     }
     return o;
   }
@@ -350,6 +377,12 @@ function cleanRecord(p, meId, store) {
     var books = String(p['책'] || '').split('\n').map(function (b) { return str(b, 80); })
       .filter(String).slice(0, 20);
     r['책'] = books.join('\n'); r['권수'] = books.length;
+    if (r['장소'] === '학교밖' && !store.solo) {
+      // 위치는 도서관에 있는 그날에만 인정해요. 좌표는 받지 않고, 도서관까지의 거리(m)만 남겨요.
+      if (r['날짜'] === today && /^\d{1,3}$/.test(str(p['위치'], 9)) && int(p['위치']) <= 500) r['위치'] = int(p['위치']);
+      r['코드'] = dayCode(find(store, '학생', meId), r['날짜']);
+    }
+    if (p['사진'] && isPrint(p['지문'])) r['지문'] = p['지문'];
     if (mine.some(function (x) {
       return x['날짜'] === r['날짜'] && libKey(x) === libKey(r);
     })) fail('그날 그 도서관은 이미 기록했어요.');
@@ -609,7 +642,7 @@ function soloApi(kv, clock) {
     if (!/^[\w-]{1,40}$/.test(r.id) || KINDS.indexOf(r['종류']) < 0) return null;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r['날짜']) || isNaN(Date.parse(r['날짜'])) || r['날짜'] > today()) return null;
     if (r['종류'] === '도서관' ? !r['도서관'] : !r['책']) return null;
-    r['학생'] = '나'; r['선생님말'] = ''; r['추천'] = r['추천'] === 'Y' ? 'Y' : '';
+    r['학생'] = '나'; r['선생님말'] = r['위치'] = r['코드'] = r['지문'] = ''; r['추천'] = r['추천'] === 'Y' ? 'Y' : '';
     r['장소'] = r['종류'] !== '도서관' ? '' : r['장소'] === '학교밖' ? '학교밖' : '교내';
     r['별점'] = r['종류'] === '감상' ? Math.max(1, Math.min(5, int(r['별점']))) : '';
     r['쪽수'] = r['종류'] === '완독' ? Math.max(1, Math.min(3000, int(r['쪽수']))) : '';
@@ -683,7 +716,7 @@ function soloApi(kv, clock) {
     c.store = open(data, change);
     var s = studentState(c.store, c.store.read('학생')[0]);
     // 여럿이 쓸 때만 필요한 것은 보내지 않아요.
-    ['순위', '추천', '보상', '교환', '우리반정복', '쓸점수'].forEach(function (k) { delete s[k]; });
+    ['순위', '추천', '보상', '교환', '우리반정복', '쓸점수', '인증코드'].forEach(function (k) { delete s[k]; });
     s['역할'] = '개인'; s['목표'] = int(data['목표']); s['백업'] = data['백업'] || ''; s['새기록'] = int(data['새기록']); s['임시'] = !!kv.temporary;
     out.state = s; return out;
   }

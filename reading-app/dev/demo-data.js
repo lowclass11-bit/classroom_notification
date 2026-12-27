@@ -14,8 +14,8 @@
     return { 도서관: r[0], 지역: region, 장소: '학교밖' };
   }
   var places = ['경남 창원시의창구', '부산 해운대구', '울산 남구', '경남 진주시', '부산 금정구', '경남 김해시', '울산 중구', '경남 통영시', '부산 사하구', '경남 창원시마산합포구'];
-  function visit(who, back, region, n, books, photo, wait) {
-    var o = lib(region, n); o['종류'] = '도서관'; o['날짜'] = day(back); o['권수'] = books.length; o['책'] = books.join('\n'); o['사진'] = photo; add(who, o, wait);
+  function visit(who, back, region, n, books, photo, wait, proof) {
+    var o = lib(region, n); o['종류'] = '도서관'; o['날짜'] = day(back); o['권수'] = books.length; o['책'] = books.join('\n'); o['사진'] = photo; Object.assign(o, proof); add(who, o, wait);
   }
   // 2-3반은 자세히, 다른 네 반은 영토 전쟁에 필요한 만큼만 만들어요. [반, 이름들, [지역, 정복한 사람 수]]
   var rivals = [['1-2', ['이든', '한결', '누리', '다온'], [['경남 김해시', 3], ['경남 창원시의창구', 4], ['경남 함안군', 2], ['경남 창녕군', 1], ['경남 창원시마산회원구', 2], ['경남 거제시', 1], ['경남 창원시성산구', 2]]],
@@ -34,12 +34,12 @@
     if (r['사진']) o['사진'] = store.savePhoto(r['사진']);
     store.insert('기록', o); if (!wait) approve(store, o.id); return o.id;
   }
-  function picture() {
+  function picture(code) {
     var c = document.createElement('canvas'); c.width = 640; c.height = 420; var g = c.getContext('2d');
     g.fillStyle = '#57a7c7'; g.fillRect(0, 0, 640, 420); g.fillStyle = '#2b3a67'; g.fillRect(90, 110, 460, 310);
     g.fillStyle = '#ffd04a'; [130, 250, 370, 470].forEach(function (x) { g.fillRect(x, 200, 50, 90); });
     g.fillStyle = '#fff'; g.font = '700 36px sans-serif'; g.textAlign = 'center'; g.fillText('도서관', 320, 165);
-    g.font = '20px sans-serif'; g.fillText('예시 사진', 320, 390); return c.toDataURL('image/jpeg', .8);
+    g.font = '20px sans-serif'; g.fillText('예시 사진', 320, 390); if (code) { g.fillStyle = '#fff'; g.fillRect(400, 300, 190, 90); g.fillStyle = '#17333a'; g.font = '700 48px sans-serif'; g.fillText(code, 495, 362); } return c.toDataURL('image/jpeg', .8);
   }
   kids.forEach(function (_, i) {
     for (var b = 0; b < [3, 5, 2, 4, 1, 3, 6, 2, 4, 1][i]; b++) {
@@ -59,7 +59,10 @@
     return add(x[0], { 종류: '감상', 날짜: day(2), 책: x[1], 별점: x[2], 글: x[3], 추천: 'Y' });
   });
   [[1, 0], [3, 0], [7, 0], [5, 1], [2, 2], [8, 2]].forEach(function (x) { store.insert('찜', { id: store.newId(), 학생: ID(x[0]), 기록: f[x[1]] }); });
-  visit(3, 0, '경남 밀양시', 0, ['푸른 행성의 기록', '거꾸로 시계'], picture(), true);
+  // 인증 예시: 다솜은 위치와 코드로 인증했고, 마루는 다솜의 사진을 다시 냈어요.
+  var code = function (n) { return dayCode(find(store, '학생', ID(n)), day(0)); }, same = '3c5a'.repeat(16), shot = picture(code(3));
+  visit(3, 0, '경남 밀양시', 0, ['푸른 행성의 기록', '거꾸로 시계'], shot, true, { 위치: 35, 코드: code(3), 지문: same });
+  visit(5, 0, '경남 밀양시', 0, [], shot, true, { 코드: code(5), 지문: same });
   add(8, { 종류: '감상', 날짜: day(0), 책: '별을 세는 밤', 별점: 4, 글: '천문학자의 하루가 이렇게 지루하고 또 멋진 줄 몰랐어요. 진로를 고민하는 친구에게 추천해요.', 추천: 'Y' }, true);
   add(7, { 종류: '완독', 날짜: day(0), 책: '작은 섬의 등대', 쪽수: 212 }, true);
   store.insert('교환', { id: store.newId(), 학생: ID(2), 보상: 'w0', 이름: '책갈피 고르기', 점수: 50, 상태: '신청', 등록: day(0) });

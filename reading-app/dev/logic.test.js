@@ -167,9 +167,30 @@ test('선생님이 반을 고르면 그 반 기록만 보임', () => {
 test('전교생 900명, 기록 1만 2천 건도 빠르게 계산', () => {
   const { store, a, t } = setup(), R = [];
   for (let i = 0; i < 900; i++) store.db.학생.push({ id: 'z' + i, 이름: 'n' + i, PIN: '1', 사용: 'Y', 반: (1 + i % 3) + '-' + (1 + i % 10) });
-  for (let i = 0; i < 12000; i++) R.push({ id: 'r' + i, 학생: 'z' + i % 900, 종류: i % 3 ? '완독' : '도서관', 날짜: '2026-12-' + (10 + i % 15), 도서관: 'L' + i % 300, 지역: 'R' + i % 43, 장소: i % 3 ? '' : '학교밖', 권수: '1', 책: 'b' + i, 쪽수: '200', 상태: '승인', 점수: '20', 글: '', 등록: '' });
+  for (let i = 0; i < 12000; i++) R.push({ id: 'r' + i, 학생: 'z' + i % 900, 종류: i % 3 ? '완독' : '도서관', 날짜: '2026-12-' + (10 + i % 15), 도서관: 'L' + i % 300, 지역: 'R' + i % 43, 장소: i % 3 ? '' : '학교밖', 권수: '1', 책: 'b' + i, 쪽수: '200', 상태: '승인', 점수: '20', 글: '', 등록: '', 지문: i % 3 ? '' : (i * 2654435761 % 4294967296).toString(16).padStart(8, '0').repeat(8) });
+  for (let i = 0; i < 60; i++) R.push({ ...R[i * 3], id: 'w' + i, 상태: '대기', 날짜: '2026-12-25', 지문: (i * 40503 + 7).toString(16).padStart(8, 'a').repeat(8) });
   store.db.기록 = R;
   const t0 = Date.now(); const s = okay(a('상태')), t1 = Date.now(); const u = okay(t('상태')), t2 = Date.now();
   console.log(`학생 ${t1 - t0}ms ${JSON.stringify(s).length}자, 선생님 ${t2 - t1}ms ${JSON.stringify(u).length}자`);
   assert.ok(t2 - t0 < 3000); assert.equal(u.학생숨김, true);
+});
+
+const P1 = '3c5a'.repeat(16), P2 = '3c5b' + '3c5a'.repeat(15), P3 = 'c3a5'.repeat(16);
+test('위치 인증: 오늘 가까이 있을 때만 인정하고 추가 점수', () => {
+  const { a, t } = setup();
+  const send = o => okay(a('기록하기', visit(o))).기록[0].위치;
+  assert.equal(send({ 도서관: 'A', 위치: 42 }), '42'); assert.equal(send({ 도서관: 'B', 위치: 501 }), ''); assert.equal(send({ 도서관: 'C', 위치: '-1' }), '');
+  assert.equal(send({ 도서관: 'D', 위치: 42, 날짜: '2026-12-24' }), ''); assert.equal(send({ 도서관: 'E' }), '');
+  const pts = Object.fromEntries(okay(t('상태')).대기.map(r => [r.도서관, r.점수])); assert.equal(pts.A - pts.E, 10);
+});
+test('오늘의 코드: 사람과 날짜마다 다르고, 선생님 화면에 그날 코드가 나옴', () => {
+  const { a, b, t } = setup(), c = okay(a('상태')).인증코드;
+  assert.match(c, /^[A-HJ-NP-Z2-9]{4}$/); assert.notEqual(c, okay(b('상태')).인증코드);
+  okay(a('기록하기', visit({ 코드: 'ZZZZ' }))); okay(a('기록하기', visit({ 날짜: '2026-12-24' })));
+  const w = okay(t('상태')).대기; assert.equal(w[0].코드, c); assert.notEqual(w[1].코드, c);
+});
+test('같은 사진: 다른 반 친구 사진을 다시 내면 알려 줌', () => {
+  const { a, b, t } = setup();
+  okay(a('기록하기', visit({ 지문: P1 }))); okay(b('기록하기', visit({ 지문: P2 }))); okay(b('기록하기', visit({ 도서관: 'Z', 지문: P3 }))); okay(b('기록하기', visit({ 도서관: 'Y', 지문: '<b>' })));
+  const w = okay(t('상태')).대기; assert.equal(w[1].같은사진.이름, '가온'); assert.equal(w[2].같은사진, undefined); assert.equal(w[3].지문, '');
 });

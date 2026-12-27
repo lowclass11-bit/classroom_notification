@@ -133,6 +133,9 @@ select{min-height:44px;border:2px solid #7f9a9d;border-radius:12px;background:#f
 .months li{display:grid;justify-items:center;align-content:end;height:100%;font-size:14px;font-weight:700}.months i{width:min(22px,70%);background:var(--teal);border-radius:4px 4px 0 0;height:var(--h)}
 .mlab{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));text-align:center;font-size:13px;color:var(--muted);padding-top:4px}
 .filebtn{display:inline-grid;place-items:center;position:relative;min-height:44px;border-radius:12px;border:2px solid var(--edge);background:var(--paper);padding:6px 16px;box-shadow:0 3px 0 var(--edge);margin:0;cursor:pointer;overflow:hidden}.filebtn span{margin:0}.filebtn input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}.filebtn:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+/* 다녀온 것 확인 */
+.proof{background:var(--mist);border-radius:14px;padding:12px 14px;margin-top:16px}.proof .code{font-size:32px;letter-spacing:4px;color:var(--deep);line-height:1.2}
+.ev{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ev span{border-radius:8px;padding:2px 10px;font-size:14px;font-weight:700;background:var(--mist);color:var(--deep)}.ev .no{background:#efe9d6;color:#5a4a1c}.ev .bad{background:var(--coral-d);color:#fff}
 /* 추천 */
 .feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;margin-top:16px}
 .feed article{background:var(--paper);border-radius:18px;box-shadow:0 5px 0 #0e4f5733;padding:14px;display:grid;grid-template-columns:78px minmax(0,1fr);gap:4px 14px;align-content:start}
@@ -196,7 +199,7 @@ dialog .shot{width:100%;border-radius:12px}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h ^ h >>> 13) >>> 0; };
-let S = null, token = '', view = '', rank = '점수', period = '이번달', scope = '우리 반', seg = { 여권: '도감', '우리 학교': '영토 전쟁' }, asTeacher = false, door = '', soloName = '', busy = false, photo = '', picked = null;
+let S = null, token = '', view = '', rank = '점수', period = '이번달', scope = '우리 반', seg = { 여권: '도감', '우리 학교': '영토 전쟁' }, asTeacher = false, door = '', soloName = '', busy = false, photo = '', print = '', near = null, picked = null;
 
 // ---------- 서버와 이야기하기 ----------
 const store = { get(k) { try { return sessionStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch {} } };
@@ -228,7 +231,7 @@ const squash = s => String(s).replace(/\s+/g, '').toLowerCase();
 const TYPES = ['공공 도서관', '어린이 도서관', '작은 도서관', '도서관'], TCOL = ['#0b6b73', '#e4483d', '#7d5bb5', '#5b6b70'];
 const LIBS = LIB_TEXT.split('\n').map((t, i) => {
   const [name, ty, x, y, r, addr, close, hours, lend] = t.split('|');
-  return { i, name, ty: +ty, x: px(124 + x / 1e4), y: py(33 + y / 1e4), r: +r, region: REGIONS[r], addr, close, hours, lend, k: squash(name) + '|' + squash(REGIONS[r]) };
+  return { i, name, ty: +ty, lon: 124 + x / 1e4, lat: 33 + y / 1e4, x: px(124 + x / 1e4), y: py(33 + y / 1e4), r: +r, region: REGIONS[r], addr, close, hours, lend, k: squash(name) + '|' + squash(REGIONS[r]) };
 });
 const LIB_BY = Object.fromEntries(LIBS.map(l => [l.k, l]));
 const libOf = r => LIB_BY[squash(r.도서관) + '|' + squash(r.지역)];
@@ -415,6 +418,8 @@ const btn = (act, label, o = {}) => `<button type="button" data-act="${act}" ${o
 const img = (k, c = '', alt = '') => `<img src="${ART[k] || k}" class="${c}" alt="${alt}">`;
 const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const ICON = { 지도: svg('<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>'), 여권: svg('<rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="10" r="4"/><path d="M9 18h6"/>'), '우리 학교': svg('<path d="M5 20V9M12 20V3M19 20v-7M3 21h18"/>'), 보상: svg('<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M2 9h20V6H2zM12 6C9 6 7 5 7 3.500S11 2 12 6c1-4 5-4 5-2.500S15 6 12 6"/>'), 확인: svg('<path d="M4 12l5 6L20 5"/>'), 학생: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/>'), 설정: svg('<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="17" r="2" fill="#fff"/>'), 전쟁: svg('<path d="M5 22V3M5 4h13l-3 4.500 3 4.500H5"/>'), 통계: svg('<path d="M5 20V9M12 20V3M19 20v-7M3 21h18"/>'), 보관: svg('<path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/>'), plus: svg('<path d="M12 4v16M4 12h16" stroke-width="3.5"/>'), find: svg('<circle cx="10" cy="10" r="7"/><path d="M15.500 15.500L21 21"/>'), here: svg('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>') };
+/** 선생님이 보는 인증 표시 */
+const evidence = r => r.종류 !== '도서관' || r.장소 !== '학교밖' ? '' : `<div class="ev">${r.위치 !== '' ? `<span>위치 확인됨, ${+r.위치}m</span>` : '<span class="no">위치 인증 없음</span>'}${r.코드 ? `<span>사진에 있어야 할 코드 <b class="num">${esc(r.코드)}</b></span>` : ''}${r.같은사진 ? `<span class="bad">${who(r.같은사진)}의 ${md(r.같은사진.날짜)} 사진과 거의 같아요</span>` : ''}</div>`;
 const recTitle = r => r.종류 === '도서관' ? `${esc(r.도서관)}에 다녀왔어요` : r.종류 === '완독' ? `『${esc(r.책)}』 다 읽었어요` : `『${esc(r.책)}』 감상`;
 function recBody(r) {
   if (r.종류 === '도서관') return `<p class="muted">${r.지역 ? esc(r.지역) + ', ' : ''}${+r.권수 ? `빌린 책 ${+r.권수}권: ${esc(r.책.split('\n').join(', '))}` : '빌린 책 없음'}</p>`;
@@ -458,7 +463,7 @@ const KID = {
         ${[1, 2, 3].slice(0, got.length % 2 ? 1 : 2).map(i => `<li class="no">${img('lib' + (i + 2))}<p>다음 도서관</p></li>`).join('')}</ul></div>`,
       책장: () => { const b = S.기록.filter(r => r.종류 === '완독' && r.상태 === '승인').reverse(); return `<div style="padding-top:92px"><div class="case">${img('t-sleep', 'sleep')}<div class="shelf">${b.map(spine).join('')}</div></div></div><p class="card">${b.length ? `<b>${b.length}권</b>을 읽었어요. 모두 ${b.reduce((n, r) => n + +r.쪽수, 0).toLocaleString()}쪽이에요. 두꺼운 책은 책등도 두꺼워요.` : '다 읽은 책을 기록하면 책장에 꽂혀요. 두꺼운 책은 책등도 두꺼워요.'}</p>`; },
       배지: () => `<div class="card badges">${S.배지.map((b, i) => { const ok = b.지금 >= b.목표; return `<div class="${ok ? '' : 'off'}">${img('b' + i)}<h3>${b.이름}</h3><p class="muted">${b.설명}</p>${ok ? '<p class="st 승인">받았어요</p>' : `<div class="bar"><i style="width:${b.지금 / b.목표 * 100}%"></i></div><p class="muted num">${b.지금} / ${b.목표}</p>`}</div>`; }).join('')}</div>`,
-      기록: () => `<div class="card">${S.기록.length ? `<ul class="list">${S.기록.map(r => `<li><div class="row between"><h3>${recTitle(r)}</h3>${solo() ? '' : st(r.상태)}</div>${recBody(r)}${r.선생님말 ? `<p class="warn"><b>선생님:</b> ${esc(r.선생님말)}</p>` : ''}
+      기록: () => `<div class="card">${S.기록.length ? `<ul class="list">${S.기록.map(r => `<li><div class="row between"><h3>${recTitle(r)}</h3>${solo() ? '' : st(r.상태)}</div>${recBody(r)}${r.위치 ? '<p class="st 승인">위치 인증했어요</p>' : ''}${r.선생님말 ? `<p class="warn"><b>선생님:</b> ${esc(r.선생님말)}</p>` : ''}
         <div class="row between"><span class="muted num">${md(r.날짜)}${r.상태 === '승인' ? `, ${r.점수}점` : ''}</span><span class="row">${r.사진 ? btn('photo', '사진 보기', { id: r.id }) : ''}${solo() || r.상태 !== '승인' ? btn('del', '지우기', { id: r.id, c: 'warn' }) : ''}</span></div></li>`).join('')}</ul>` : `<div class="empty">${img('t-scope')}아직 기록이 없어요. 아래 + 단추로 첫 기록을 남겨 보세요.</div>`}</div>`
     };
     return `<div class="page">${hero(`${esc(S.나.이름)}의 여권`, `책 ${x.책}권, 빌린 책 ${x.대출}권, 감상 ${x.감상}편`, { 도감: 't-flag', 책장: 't-books', 배지: 't-jump', 기록: 't-read' }[tab])}${segs('여권', Object.keys(bodies))}${bodies[tab]()}
@@ -573,7 +578,7 @@ const TEACHER = {
   확인() {
     const wait = S.교환.filter(x => x.상태 === '신청');
     return `${pickClass()}<div class="card"><div class="row between"><h2>확인할 기록 ${S.대기수}건</h2>${S.대기.length > 1 ? btn('all', '모두 승인', { c: 'main' }) : ''}</div>${S.대기수 > S.대기.length ? `<p class="muted">오래된 것부터 ${S.대기.length}건씩 보여 줘요.</p>` : ''}
-      ${S.대기.length ? `<ul class="list">${S.대기.map(r => `<li><div class="row between"><h3>${who(r)}: ${recTitle(r)}</h3><span class="muted num">${md(r.날짜)}, 예상 ${r.점수}점</span></div>${recBody(r)}
+      ${S.대기.length ? `<ul class="list">${S.대기.map(r => `<li><div class="row between"><h3>${who(r)}: ${recTitle(r)}</h3><span class="muted num">${md(r.날짜)}, 예상 ${r.점수}점</span></div>${recBody(r)}${evidence(r)}
         <div class="row" style="margin-top:8px">${btn('ok', '승인', { id: r.id, c: 'main' })}${btn('no', '돌려보내기', { id: r.id })}${r.사진 ? btn('photo', '사진 보기', { id: r.id }) : ''}</div></li>`).join('')}</ul>` : `<div class="empty">${img('t-sleep')}모두 확인했어요.</div>`}</div>
       ${wait.length ? `<div class="card"><h2>보상 신청 ${wait.length}건</h2><ul class="list">${wait.map(x => `<li class="row between"><span>${who(x)}: ${esc(x.보상)} (${x.점수}점)</span><span class="row">${btn('give', '줬어요', { id: x.id, c: 'main' })}${btn('deny', '취소', { id: x.id })}</span></li>`).join('')}</ul></div>` : ''}
       ${S.처리.length ? `<div class="card"><h2>최근에 처리한 기록</h2><ul class="list">${S.처리.map(r => `<li class="row between"><div><p>${who(r)}: ${recTitle(r)}</p>${st(r.상태)} <span class="muted num">${r.상태 === '승인' ? r.점수 + '점' : ''}</span></div>${btn('undo', '되돌리기', { id: r.id })}</li>`).join('')}</ul></div>` : ''}`;
@@ -593,7 +598,7 @@ const TEACHER = {
       <div class="card"><h2>교환 내역</h2>${S.교환.length ? `<ul class="list">${S.교환.map(x => `<li class="row between"><span>${who(x)}: ${esc(x.보상)}</span>${st(x.상태)}</li>`).join('')}</ul>` : '<p class="muted">아직 없어요.</p>'}</div>`;
   },
   설정() {
-    return `<div class="card"><h2>점수 규칙</h2><p class="muted">바꾼 뒤 승인하는 기록부터 적용돼요.</p><form data-form="settings"><div class="grid2">${S.설정설명.map((d, i) => `<label for="set${i}"><span>${d.id.replace('학교밖방문', '학교 밖 방문').replace('새도서관', '새 도서관').replace('교내방문', '교내 방문').replace('대출최대권수', '대출 최대 권수').replace('감상문글자수', '감상문 글자 수')}</span>
+    return `<div class="card"><h2>점수 규칙</h2><p class="muted">바꾼 뒤 승인하는 기록부터 적용돼요.</p><form data-form="settings"><div class="grid2">${S.설정설명.map((d, i) => `<label for="set${i}"><span>${d.id.replace('위치인증', '위치 인증').replace('학교밖방문', '학교 밖 방문').replace('새도서관', '새 도서관').replace('교내방문', '교내 방문').replace('대출최대권수', '대출 최대 권수').replace('감상문글자수', '감상문 글자 수')}</span>
       <input id="set${i}" name="${d.id}" type="number" inputmode="numeric" min="0" max="9999" value="${S.설정[d.id]}" required><small class="muted">${d.설명}</small></label>`).join('')}</div>
       <p class="err" role="alert"></p><button class="main" style="margin-top:16px">저장</button></form></div>`;
   }
@@ -606,8 +611,9 @@ const FORMS = {
     <fieldset><legend>장소</legend><div class="pick"><label><input type="radio" name="장소" value="학교밖" checked><span>학교 밖 도서관</span></label><label><input type="radio" name="장소" value="교내"><span>학교 도서관</span></label></div></fieldset>
     <div id="outside"><div id="chosen"></div></div>
     ${dateField()}
+    ${solo() ? '' : '<div class="proof" id="proof"></div>'}
     <label for="f책"><span>빌린 책</span><textarea id="f책" name="책" placeholder="한 줄에 한 권씩 적어요. 안 빌렸으면 비워 두세요."></textarea></label>
-    <label for="photo"><span id="photoLabel">${solo() ? '사진 (없어도 돼요)' : '인증 사진 (꼭 필요해요)'}</span><input id="photo" type="file" accept="image/*"><small class="muted">${solo() ? '기억하고 싶은 장면을 남겨요. 이 기기에만 저장돼요.' : '도서관 간판, 대출 영수증, 빌린 책을 찍어요. 얼굴이나 회원 번호는 나오지 않게 해 주세요.'}</small></label><div id="preview"></div>`,
+    <label for="photo"><span id="photoLabel">${solo() ? '사진 (없어도 돼요)' : '인증 사진 (꼭 필요해요)'}</span><input id="photo" type="file" accept="image/*"><small class="muted">${solo() ? '기억하고 싶은 장면을 남겨요. 이 기기에만 저장돼요.' : '도서관 간판, 대출 영수증, 빌린 책과 오늘의 코드를 한 장에 찍어요. 얼굴이나 회원 번호는 나오지 않게 해 주세요.'}</small></label><div id="preview"></div>`,
   완독: () => `<h2 id="dlgTitle">어떤 책을 다 읽었어요?</h2>
     <label for="f책"><span>책 제목</span><input id="f책" name="책" maxlength="80" required autocomplete="off"></label>
     <div class="grid2"><label for="f저자"><span>지은이</span><input id="f저자" name="저자" maxlength="60" autocomplete="off"></label>
@@ -627,7 +633,7 @@ const FORMS = {
 };
 let formId = '';
 function openForm(kind, id) {
-  photo = ''; formId = id || '';
+  photo = print = ''; near = null; formId = id || '';
   const record = ['도서관', '완독', '감상'].includes(kind);
   $('#dlg').innerHTML = `<form data-form="${kind}">${FORMS[kind]()}<p class="err" role="alert"></p>
     <div class="row" style="margin-top:20px"><button class="main">${record ? (solo() ? '기록하기' : '선생님께 보내기') : kind === '반려' ? '돌려보내기' : '추가'}</button>${btn('close', '닫기')}</div></form>`;
@@ -635,10 +641,29 @@ function openForm(kind, id) {
 }
 /** 고른 도서관을 보여 주거나, 아직이면 검색칸을 보여 줘요. */
 function choose(l) {
-  picked = l;
+  if (picked !== l) near = null;
+  picked = l; showProof();
   $('#chosen').innerHTML = l ? `<div class="chosen"><img src="${pic(l)}" alt=""><div><h3>${esc(l.name)}</h3><p class="muted">${esc(l.region)}</p></div>${btn('unpick', '바꾸기')}</div>`
     : `<label for="pickq"><span>도서관 찾기</span><input id="pickq" type="search" autocomplete="off" placeholder="예: 창원 중앙"></label><div class="hits" id="pickhits" style="box-shadow:none;max-height:240px"></div>
       <details><summary class="muted" style="padding-block:8px">지도에 없는 도서관이에요</summary><label for="f도서관" style="margin-top:4px"><span>도서관 이름</span><input id="f도서관" name="도서관" maxlength="40" autocomplete="off"></label></details>`;
+}
+const isToday = () => $('#f날짜')?.value === S.today;
+/** 위치 인증 단추와 오늘의 코드 */
+function showProof() {
+  const box = $('#proof'); if (!box) return;
+  box.innerHTML = !isToday() ? '<p class="muted">지난 방문은 위치 인증을 할 수 없어요. 그날의 코드가 사진에 없으면 선생님이 돌려보낼 수 있어요.</p>'
+    : `<b>1. 위치 인증</b> <span class="muted">+${S.설정.위치인증}점</span>${near === null ? `<p style="margin:4px 0 8px">도서관에 있을 때 눌러요. 내 위치는 저장하지 않고 도서관까지의 거리만 남겨요.</p>${btn('checkin', '지금 도서관에 있어요', { off: !picked })}${picked ? '' : '<p class="muted">지도에 있는 도서관을 먼저 골라 주세요.</p>'}` : `<p class="st 승인" style="margin:4px 0">확인됐어요. 도서관에서 ${near}m${window.DEMO_API ? ' (체험판이라 확인한 것으로 보여 줘요)' : ''}</p>`}
+      <p style="margin-top:12px"><b>2. 오늘의 코드</b></p><p class="code j">${esc(S.인증코드)}</p><p>종이에 써서 도서관 간판이나 빌린 책과 함께 찍어요. 코드는 사람마다, 날마다 달라요.</p>`;
+}
+/** 두 곳 사이의 거리(m) */
+function metres(lat1, lon1, lat2, lon2) { const q = Math.PI / 180, a = Math.sin((lat2 - lat1) * q / 2) ** 2 + Math.cos(lat1 * q) * Math.cos(lat2 * q) * Math.sin((lon2 - lon1) * q / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(a)); }
+/** 사진 지문: 아주 작게 줄여 옆 칸과 밝기를 견줘요. 같은 사진을 다시 냈는지 알아볼 때만 써요. */
+function printOf(c) {
+  const s = document.createElement('canvas'); s.width = 17; s.height = 16; const g = s.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
+  let step = c; while (step.width > 68) { const h = document.createElement('canvas'); h.width = Math.ceil(step.width / 2); h.height = Math.ceil(step.height / 2); h.getContext('2d').drawImage(step, 0, 0, h.width, h.height); step = h; }
+  g.drawImage(step, 0, 0, 17, 16); const d = g.getImageData(0, 0, 17, 16).data, lum = i => d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]; let out = '', on = 0;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x += 4) { let v = 0; for (let b = 0; b < 4; b++) { const k = lum(y * 17 + x + b) > lum(y * 17 + x + b + 1) + 20 ? 1 : 0; v = v * 2 + k; on += k; } out += v.toString(16); }
+  return on < 24 ? '' : out; // 거의 한 색인 사진은 견줄 수 없어요.
 }
 function ask(title, body, act, id, label) {
   $('#dlg').innerHTML = `<h2 id="dlgTitle">${title}</h2><p style="margin-top:12px">${body}</p><div class="row" style="margin-top:20px">${btn(act, label, { id, c: 'main' })}${btn('close', '닫기')}</div>`;
@@ -655,7 +680,7 @@ async function shrink(file) {
     const k = Math.min(1, 1200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', .72);
+    return { d: c.toDataURL('image/jpeg', .72), p: printOf(c) };
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -664,8 +689,8 @@ function welcome() { if (S?.역할 === '학생') celebrate(); }
 /** 첫 화면: 학교에서 함께 쓸지, 혼자 쓸지 골라요. */
 function doorway() {
   const back = window.SOLO ? btn('door', '처음으로', { id: '', c: 'flat' }) : '', now = window.SOLO ? door : '학교';
-  if (!now) return `<div class="doors">${btn('door', `${img('t-flag')}<span><b class="j">학교에서 함께</b><small>반별 영토 전쟁, 순위, 보상. ${window.DEMO_API ? '예시로 둘러봐요.' : '학번과 PIN으로 들어가요.'}</small></span>`, { id: '학교' })}
-    ${btn('door', `${img('t-read')}<span><b class="j">혼자 기록하기</b><small>${soloName ? `${esc(soloName)}의 기록을 이어서 해요.` : '로그인도 순위도 없이, 이 기기에만 저장해요.'}</small></span>`, { id: '혼자' })}</div>`;
+  if (!now) return `<div class="doors">${btn('door', `${img('t-read')}<span><b class="j">개인으로 하기</b><small>${soloName ? `${esc(soloName)}의 기록을 이어서 해요.` : '로그인도 순위도 없이, 이 기기에만 저장해요.'}</small></span>`, { id: '혼자' })}
+    ${btn('door', `${img('t-flag')}<span><b class="j">학교 단체로 하기</b><small>반별 영토 전쟁, 순위, 보상. ${window.DEMO_API ? '예시로 둘러봐요.' : '학번과 PIN으로 들어가요.'}</small></span>`, { id: '학교' })}</div>`;
   if (now === '혼자') return `<form data-form="solo"><label for="soloName"><span>이름이나 별명</span><input id="soloName" name="이름" maxlength="12" autocomplete="off" required></label>
     <p class="muted" style="margin-top:8px">기록은 이 기기에만 저장돼요. 학교나 선생님께 보내지 않아요.</p><p class="err" role="alert"></p><button class="main j">시작하기</button><p style="text-align:center;margin-top:12px">${filePick('백업 파일로 이어서 하기')}</p></form>${back}`;
   if (window.DEMO_API) return `<div class="demo">${btn('demo', '학생 화면 보기', { id: '학생', c: 'main j' })}${btn('demo', '선생님 화면 보기', { id: '선생님', c: 'j' })}<p>체험판이에요. 도서관은 실제 위치이고, 이름과 기록은 예시예요. 새로고침하면 처음으로 돌아가요.</p></div>${back}`;
@@ -706,6 +731,19 @@ const ACTS = {
   mode(id) { World.mode = id; World.sel = World.area = null; render(); }, zoomin: () => World.zoom(1.6), zoomout: () => World.zoom(1 / 1.6), home() { closeSpot(); World.home(); }, closespot: closeSpot, korea() { closeSpot(); World.korea(); }, zone(id) { closeSpot(); World.fit(GEO.zones[id].box); },
   lib(id) { $('#hits').hidden = true; openLib(LIBS[id], true); }, area(id) { $('#hits').hidden = true; openArea(GEO.areas[id], true); },
   show(id) { view = '지도'; World.mode = '나'; World.sel = null; render(); requestAnimationFrame(() => requestAnimationFrame(() => openLib(LIBS[id], true))); },
+  checkin() {
+    if (window.DEMO_API) { near = 42; return showProof(); }
+    if (!navigator.geolocation) return toast('이 기기에서는 위치를 알 수 없어요. 코드를 넣은 사진으로 인증해 주세요.');
+    const l = picked, b = $('[data-act=checkin]'); b.disabled = true; b.textContent = '위치를 찾고 있어요…';
+    navigator.geolocation.getCurrentPosition(p => {
+      if (picked !== l || !$('#proof')) return;
+      const { latitude, longitude, accuracy } = p.coords, d = metres(latitude, longitude, l.lat, l.lon), blur = Math.min(200, accuracy || 0);
+      showProof();
+      if (accuracy > 1000) return toast('위치가 정확하지 않아요. 창가나 밖에서 다시 눌러 주세요.');
+      if (d - blur > 300) return toast(`도서관에서 ${d >= 1000 ? (d / 1000).toFixed(1) + 'km' : Math.round(d) + 'm'} 떨어져 있어요. 도서관에서 다시 눌러 주세요.`);
+      near = Math.round(d); showProof();
+    }, () => { showProof(); toast('위치를 쓸 수 없어요. 위치 권한을 켜거나, 코드를 넣은 사진으로 인증해 주세요.'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  },
   async door(id) { if (id === '혼자' && soloName) return void await enterSolo('상태'); door = id; asTeacher = false; render(); },
   async backup() {
     const r = await call('백업'); if (!r) return; if (!r.ok) return toast(r.error);
@@ -732,15 +770,17 @@ const ACTS = {
   buy2: id => run('교환하기', { id }, '신청했어요. 선생님께 받으세요.'),
   del: id => ask('기록을 지울까요?', '지우면 되돌릴 수 없어요.', 'del2', id, '지우기'), del2: id => run('기록지우기', { id }, '지웠어요.'),
   ok: id => run('승인', { ids: [id] }, '승인했어요.'),
-  all() { const n = S.대기.filter(r => r.사진).length; ask(`기록 ${S.대기.length}건을 모두 승인할까요?`, n ? `사진이 있는 기록이 ${n}건 있어요.` : '점수가 바로 들어가요.', 'all2', '', '모두 승인'); },
-  all2: () => run('승인', { ids: S.대기.map(r => r.id) }, '모두 승인했어요.'),
+  all() { const ok = S.대기.filter(r => !r.같은사진), odd = S.대기.length - ok.length, n = ok.filter(r => r.장소 === '학교밖' && r.위치 === '').length; if (!ok.length) return toast('같은 사진이 있는 기록만 남았어요. 하나씩 확인해 주세요.');
+    ask(`기록 ${ok.length}건을 승인할까요?`, [odd ? `같은 사진이 있는 ${odd}건은 빼고 승인해요.` : '', n ? `위치 인증 없이 다녀온 기록이 ${n}건 있어요. 사진에 코드가 있는지 확인했나요?` : '점수가 바로 들어가요.'].filter(Boolean).join(' '), 'all2', '', '모두 승인'); },
+  all2: () => run('승인', { ids: S.대기.filter(r => !r.같은사진).map(r => r.id) }, '승인했어요.'),
   undo: id => run('되돌리기', { id }, '확인할 기록으로 옮겼어요.'),
   give: id => run('교환처리', { id, 지급: true }, '줬다고 표시했어요.'), deny: id => run('교환처리', { id, 지급: false }, '취소하고 점수를 돌려줬어요.'),
   pin: id => ask('PIN을 새로 만들까요?', '지금 PIN은 바로 쓸 수 없게 돼요.', 'pin2', id, '새로 만들기'), pin2: id => run('PIN바꾸기', { id }, 'PIN을 바꿨어요.'),
   toggle: id => run('학생사용', { id }), delreward: id => ask('이 보상을 뺄까요?', '이미 신청한 학생의 내역은 남아요.', 'delreward2', id, '빼기'), delreward2: id => run('보상빼기', { id }, '뺐어요.'),
   async photo(id) {
     const r = await call('사진', { id }); if (!r) return; if (!r.ok) return toast(r.error);
-    $('#dlg').innerHTML = `<h2 id="dlgTitle">인증 사진</h2><img class="shot" src="${esc(r.사진)}" alt="학생이 올린 인증 사진" style="margin-block:12px">${btn('close', '닫기')}`; $('#dlg').showModal();
+    const code = S.역할 === '선생님' && [...S.대기, ...S.처리].find(x => x.id === id)?.코드;
+    $('#dlg').innerHTML = `<h2 id="dlgTitle">${solo() ? '사진' : '인증 사진'}</h2>${code ? `<p style="margin-top:8px">사진에 이 코드가 보이나요? <b class="j num" style="font-size:24px;letter-spacing:2px">${esc(code)}</b></p>` : ''}<img class="shot" src="${esc(r.사진)}" alt="올린 사진" style="margin-block:12px">${btn('close', '닫기')}`; $('#dlg').showModal();
   }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACTS[b.dataset.act](b.dataset.id); });
@@ -752,12 +792,13 @@ document.addEventListener('change', e => {
   if (e.target.id === 'restore' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = '';
     f.text().then(async t => { const r = S ? await call('복원', { 글: t }) : await enterSolo('복원', { 글: t }); if (!r) return; if (r.ok) { render(); toast(r.복원 ? `기록 ${r.복원}건을 불러왔어요.` : '새로 불러올 기록이 없어요.'); } else toast(r.error); }); }
   if (e.target.id === 'cls') run('상태', { 반: e.target.value });
-  if (e.target.name === '장소') { const o = e.target.value === '학교밖'; $('#outside').hidden = !o; $('#photoLabel').textContent = solo() ? '사진 (없어도 돼요)' : o ? '인증 사진 (꼭 필요해요)' : '인증 사진 (없어도 돼요)'; }
+  if (e.target.id === 'f날짜') { near = null; showProof(); }
+  if (e.target.name === '장소') { const o = e.target.value === '학교밖'; $('#outside').hidden = !o; if ($('#proof')) $('#proof').hidden = !o; $('#photoLabel').textContent = solo() ? '사진 (없어도 돼요)' : o ? '인증 사진 (꼭 필요해요)' : '인증 사진 (없어도 돼요)'; }
   if (e.target.id === 'photo') {
-    const f = e.target.files[0]; photo = ''; $('#preview').innerHTML = '';
+    const f = e.target.files[0]; photo = print = ''; $('#preview').innerHTML = '';
     if (!f) { reading = null; return; }
     const box = $('#preview');
-    const job = reading = shrink(f).then(d => { if (reading === job) { photo = d; box.innerHTML = `<img src="${d}" alt="고른 사진" style="margin-top:8px;max-height:220px;object-fit:contain">`; } })
+    const job = reading = shrink(f).then(({ d, p }) => { if (reading === job) { photo = d; print = p; box.innerHTML = `<img src="${d}" alt="고른 사진" style="margin-top:8px;max-height:220px;object-fit:contain">`; } })
       .catch(() => { box.innerHTML = '<p class="err">사진을 열 수 없어요. 다른 사진을 골라 주세요.</p>'; });
   }
 });
@@ -774,7 +815,7 @@ document.addEventListener('submit', async e => {
   else if (kind === '반려') { p.id = formId; done = '돌려보냈어요.'; }
   else if (['도서관', '완독', '감상'].includes(kind)) {
     action = '기록하기'; p.종류 = kind; done = '보냈어요. 선생님이 확인하면 점수가 들어와요.';
-    if (kind === '도서관') { if (reading) await reading; if (photo) p.사진 = photo; if (picked && p.장소 === '학교밖') { p.도서관 = picked.name; p.지역 = picked.region; } }
+    if (kind === '도서관') { if (reading) await reading; if (photo) { p.사진 = photo; p.지문 = print; } if (picked && p.장소 === '학교밖') { p.도서관 = picked.name; p.지역 = picked.region; if (near !== null) p.위치 = near; } }
   }
   const before = solo() && conquered().map(o => o.k), r = await call(action, body); if (!r) return;
   if (!r.ok) { err.textContent = r.error; return; }
