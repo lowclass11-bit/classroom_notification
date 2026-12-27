@@ -1,4 +1,4 @@
-// 체험판과 테스트에서 시트 대신 쓰는 저장소예요. 실제 앱에는 넣지 않아요.
+// 체험판, 테스트, 혼자 기록하기에서 시트 대신 쓰는 저장소예요.
 function memoryStore(db, opt) {
   var cache = {}, photos = {}, n = 0;
   var text = function (o) { var r = {}; for (var k in o) r[k] = String(o[k]); return r; };

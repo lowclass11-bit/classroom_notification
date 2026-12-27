@@ -331,7 +331,8 @@ function cleanRecord(p, meId, store) {
   r['상태'] = '대기'; r['점수'] = 0;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r['날짜'])) fail('날짜를 골라 주세요.');
   if (r['날짜'] > today) fail('아직 오지 않은 날짜예요.');
-  if ((Date.parse(today) - Date.parse(r['날짜'])) / 864e5 > 30) fail('30일 안에 한 일만 기록할 수 있어요.');
+  // 혼자 쓰기(store.solo)에서는 오래전 기록도 넣을 수 있고, 사진이 없어도 돼요.
+  if (!store.solo && (Date.parse(today) - Date.parse(r['날짜'])) / 864e5 > 30) fail('30일 안에 한 일만 기록할 수 있어요.');
   var mine = store.read('기록').filter(function (x) {
     return x['학생'] === meId && x['상태'] !== '반려' && x['종류'] === r['종류'];
   });
@@ -342,7 +343,7 @@ function cleanRecord(p, meId, store) {
     r['도서관'] = r['장소'] === '교내' ? SCHOOL_LIBRARY : str(p['도서관'], 60);
     r['지역'] = r['장소'] === '교내' ? '' : str(p['지역'], 30);
     if (!r['도서관']) fail('지도나 검색에서 도서관을 골라 주세요.');
-    if (r['장소'] === '학교밖' && !p['사진']) fail('학교 밖 도서관은 사진이 필요해요.');
+    if (r['장소'] === '학교밖' && !p['사진'] && !store.solo) fail('학교 밖 도서관은 사진이 필요해요.');
     var books = String(p['책'] || '').split('\n').map(function (b) { return str(b, 80); })
       .filter(String).slice(0, 20);
     r['책'] = books.join('\n'); r['권수'] = books.length;

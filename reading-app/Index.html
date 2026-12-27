@@ -124,6 +124,15 @@ fieldset{border:0;padding:0;margin-inline:0}
 .go-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 .fight li{display:grid;grid-template-columns:auto minmax(0,1fr) 2.6em;gap:10px;align-items:center;padding:4px 0}.fight .bar i{background:var(--c)}
 select{min-height:44px;border:2px solid #7f9a9d;border-radius:12px;background:#fff;padding:6px 12px;font:inherit;font-weight:700;max-width:100%}
+/* 혼자 쓰기 */
+.doors{display:grid;gap:12px;width:min(400px,100%)}.doors button{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:center;text-align:left;background:var(--paper);border:0;border-radius:18px;padding:10px 14px 10px 10px;box-shadow:0 5px 0 #0005;color:var(--ink)}
+.doors img{width:72px;height:72px;object-fit:contain}.doors b{display:block;font-size:22px;font-weight:400;color:var(--deep)}.doors small{font-size:14px;font-weight:400;line-height:1.4;display:block}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.tiles div{background:var(--paper);border-radius:18px;padding:14px 16px;box-shadow:0 5px 0 #0e4f5733}.tiles b{display:block;font-size:28px;font-weight:400;color:var(--deep);line-height:1.2}
+@media(min-width:640px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:end;border-bottom:2px solid var(--edge);height:150px;margin-top:16px}
+.months li{display:grid;justify-items:center;align-content:end;height:100%;font-size:14px;font-weight:700}.months i{width:min(22px,70%);background:var(--teal);border-radius:4px 4px 0 0;height:var(--h)}
+.mlab{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));text-align:center;font-size:13px;color:var(--muted);padding-top:4px}
+.filebtn{display:inline-grid;place-items:center;position:relative;min-height:44px;border-radius:12px;border:2px solid var(--edge);background:var(--paper);padding:6px 16px;box-shadow:0 3px 0 var(--edge);margin:0;cursor:pointer;overflow:hidden}.filebtn span{margin:0}.filebtn input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}.filebtn:focus-within{outline:3px solid var(--ink);outline-offset:2px}
 /* 추천 */
 .feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;margin-top:16px}
 .feed article{background:var(--paper);border-radius:18px;box-shadow:0 5px 0 #0e4f5733;padding:14px;display:grid;grid-template-columns:78px minmax(0,1fr);gap:4px 14px;align-content:start}
@@ -187,17 +196,19 @@ dialog .shot{width:100%;border-radius:12px}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h ^ h >>> 13) >>> 0; };
-let S = null, token = '', view = '', rank = '점수', period = '이번달', scope = '우리 반', seg = { 여권: '도감', '우리 학교': '영토 전쟁' }, asTeacher = false, busy = false, photo = '', picked = null;
+let S = null, token = '', view = '', rank = '점수', period = '이번달', scope = '우리 반', seg = { 여권: '도감', '우리 학교': '영토 전쟁' }, asTeacher = false, door = '', soloName = '', busy = false, photo = '', picked = null;
 
 // ---------- 서버와 이야기하기 ----------
 const store = { get(k) { try { return sessionStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch {} } };
-const send = window.DEMO_API || ((a, t, p) => new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(a, t, p)));
+/** 혼자 쓰는 중인지. 이때는 서버에 아무것도 보내지 않아요. */
+const solo = () => S?.역할 === '개인';
+const school = window.DEMO_API || ((a, t, p) => new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(a, t, p)));
 async function call(action, payload) {
   if (busy) return null;
   if (S?.역할 === '선생님') payload = { 반: S.고른반, ...payload };
   busy = true; const off = [...document.querySelectorAll('button:not(:disabled)')]; off.forEach(b => b.disabled = true);
   const slow = setTimeout(() => toast('처리하고 있어요…', true), 500);
-  let r; try { r = await send(action, token, payload || {}); } catch { r = { ok: false, error: '연결이 끊겼어요. 인터넷을 확인하고 다시 해 주세요.' }; }
+  let r; try { r = await (token === 'solo' ? window.SOLO(action, payload) : school(action, token, payload || {})); } catch { r = { ok: false, error: '연결이 끊겼어요. 인터넷을 확인하고 다시 해 주세요.' }; }
   clearTimeout(slow); toast(''); busy = false; off.forEach(b => b.disabled = false);
   if (r.만료) { const had = !!S; logout(); if (had) toast(r.error); return null; }
   if (r.token) { token = r.token; store.set('passport', token); }
@@ -205,7 +216,7 @@ async function call(action, payload) {
   return r;
 }
 let tt; function toast(m, stay) { clearTimeout(tt); $('#toast').textContent = m; if (m && !stay) tt = setTimeout(() => $('#toast').textContent = '', 3500); }
-function logout() { S = null; token = ''; view = ''; store.set('passport', ''); $('#dlg').close(); render(); }
+function logout() { S = null; token = ''; view = ''; World.mode = '나'; World.sel = World.area = null; peek(); store.set('passport', ''); $('#dlg').close(); render(); }
 
 // ---------- 지도 ----------
 // 지도가 처음 열리는 구역이에요. 다른 지역 학교라면 이 목록만 바꾸면 돼요.
@@ -403,7 +414,7 @@ const st = s => `<span class="st ${s}">${{ 대기: '확인 기다리는 중', �
 const btn = (act, label, o = {}) => `<button type="button" data-act="${act}" ${o.id !== undefined ? `data-id="${esc(o.id)}"` : ''} class="${o.c || ''}" ${o.off ? 'disabled' : ''} ${o.x || ''}>${label}</button>`;
 const img = (k, c = '', alt = '') => `<img src="${ART[k] || k}" class="${c}" alt="${alt}">`;
 const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-const ICON = { 지도: svg('<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>'), 여권: svg('<rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="10" r="4"/><path d="M9 18h6"/>'), '우리 학교': svg('<path d="M5 20V9M12 20V3M19 20v-7M3 21h18"/>'), 보상: svg('<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M2 9h20V6H2zM12 6C9 6 7 5 7 3.500S11 2 12 6c1-4 5-4 5-2.500S15 6 12 6"/>'), 확인: svg('<path d="M4 12l5 6L20 5"/>'), 학생: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/>'), 설정: svg('<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="17" r="2" fill="#fff"/>'), 전쟁: svg('<path d="M5 22V3M5 4h13l-3 4.500 3 4.500H5"/>'), plus: svg('<path d="M12 4v16M4 12h16" stroke-width="3.5"/>'), find: svg('<circle cx="10" cy="10" r="7"/><path d="M15.500 15.500L21 21"/>'), here: svg('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>') };
+const ICON = { 지도: svg('<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>'), 여권: svg('<rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="10" r="4"/><path d="M9 18h6"/>'), '우리 학교': svg('<path d="M5 20V9M12 20V3M19 20v-7M3 21h18"/>'), 보상: svg('<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M2 9h20V6H2zM12 6C9 6 7 5 7 3.500S11 2 12 6c1-4 5-4 5-2.500S15 6 12 6"/>'), 확인: svg('<path d="M4 12l5 6L20 5"/>'), 학생: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/>'), 설정: svg('<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="17" r="2" fill="#fff"/>'), 전쟁: svg('<path d="M5 22V3M5 4h13l-3 4.500 3 4.500H5"/>'), 통계: svg('<path d="M5 20V9M12 20V3M19 20v-7M3 21h18"/>'), 보관: svg('<path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/>'), plus: svg('<path d="M12 4v16M4 12h16" stroke-width="3.5"/>'), find: svg('<circle cx="10" cy="10" r="7"/><path d="M15.500 15.500L21 21"/>'), here: svg('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>') };
 const recTitle = r => r.종류 === '도서관' ? `${esc(r.도서관)}에 다녀왔어요` : r.종류 === '완독' ? `『${esc(r.책)}』 다 읽었어요` : `『${esc(r.책)}』 감상`;
 function recBody(r) {
   if (r.종류 === '도서관') return `<p class="muted">${r.지역 ? esc(r.지역) + ', ' : ''}${+r.권수 ? `빌린 책 ${+r.권수}권: ${esc(r.책.split('\n').join(', '))}` : '빌린 책 없음'}</p>`;
@@ -422,6 +433,12 @@ const libPic = o => o.out ? pic(o.lib || { ty: 2, name: o.name, k: o.k }) : ART.
 const hero = (h, p, t) => `<div class="hero"><div><h1>${h}</h1><p>${p}</p></div>${img(t)}</div>`;
 const segs = (tab, items) => `<div class="seg">${items.map(s => btn('seg', s, { id: s, x: `aria-pressed="${seg[tab] === s}"` })).join('')}</div>`;
 
+function tower(who) {
+  const t = S.탑, n = t.다음, len = c => c >= 100 ? +(c / 100).toFixed(2) + 'm' : c + 'cm';
+  return `<div class="sky"><p class="big j num">${len(t.cm)}</p><p class="say">${who} 읽은 책 ${t.권수}권의 높이${t.지난 ? `. 벌써 ${t.지난}보다 높아요` : ''}</p>${n ? `<p class="goal">${n.이름}(${len(n.cm)})까지 ${len(Math.round((n.cm - t.cm) * 10) / 10)}</p><div class="bar"><i style="width:${Math.min(100, t.cm / n.cm * 100)}%"></i></div>` : ''}
+        <div class="pile">${img('t-flag')}${[...t.책].reverse().map((b, i) => `<div class="lay" style="${paint(b.책)};--w:${56 + hash(b.책) % 22}%;--h:${Math.round(Math.max(24, Math.min(44, 16 + b.쪽수 / 15)))}px;--x:${hash(b.책 + i) % 17 - 8}px">${esc(b.책)}</div>`).join('')}</div></div><p style="text-align:center;margin-top:12px;font-size:14px">책 두께는 쪽수로 어림한 값이에요. 최근 14권을 보여 줘요.</p>`;
+}
+
 // ---------- 학생 화면 ----------
 const KID = {
   지도() {
@@ -429,7 +446,7 @@ const KID = {
     return `<div class="world"><canvas id="map" tabindex="0" aria-label="전국 도서관 지도. 화살표로 움직이고, 도서관은 위의 검색으로도 찾을 수 있어요."></canvas>
       <div class="hud"><div class="me"><div class="face" style="background-image:url(${ART.face})"></div><div><div class="row" style="gap:6px"><b class="j" style="font-size:18px">${esc(S.나.이름)}</b><small>${S.나.반 ? esc(S.나.반) + ', ' : ''}${l.i}단계 ${l.name}</small></div><div class="bar"><i style="width:${l.pct}%"></i></div><small>${l.next ? `${l.next}까지 ${l.left}점` : '가장 높은 단계예요'}</small></div><span class="pts j num">${S.통계.점수}점</span></div>
         <div class="find">${ICON.find}<input id="q" type="search" placeholder="도서관이나 동네 찾기" autocomplete="off" aria-label="도서관이나 동네 찾기"><div class="hits" id="hits" hidden></div></div>
-        <div class="zones" id="zones"></div><div class="whorow"><div class="who">${['나', '우리 반', '영토 전쟁'].map(m => btn('mode', m, { id: m, x: `aria-pressed="${World.mode === m}"` })).join('')}</div><div class="score j" id="score"></div></div></div>
+        <div class="zones" id="zones"></div><div class="whorow"><div class="who" ${solo() ? 'hidden' : ''}>${['나', '우리 반', '영토 전쟁'].map(m => btn('mode', m, { id: m, x: `aria-pressed="${World.mode === m}"` })).join('')}</div><div class="score j" id="score" style="margin-left:auto"></div></div></div>
       <div class="zoom">${window.DEMO_API ? '' : btn('here', ICON.here, { x: 'aria-label="내 위치"' })}${btn('zoomin', '<span class="j" style="font-size:26px">+</span>', { x: 'aria-label="확대"' })}${btn('zoomout', '<span class="j" style="font-size:26px">−</span>', { x: 'aria-label="축소"' })}${btn('home', '우리<br>구역', { x: 'style="font-size:13px;line-height:1.15"' })}${btn('korea', '전국', { x: 'style="font-size:13px"' })}</div>
       <div id="spot"></div></div>`;
   },
@@ -437,18 +454,18 @@ const KID = {
     const got = conquered(), x = S.통계, tab = seg.여권;
     const bodies = {
       도감: () => `<div class="card"><div class="row between" style="margin-bottom:12px"><h2>정복한 도서관</h2><span class="muted num">학교 밖 ${x.학교밖}곳, 전국 250개 지역 중 ${x.지역}곳</span></div>
-        <ul class="dex">${[...got].reverse().map(o => `<li><div class="pic"><img src="${libPic(o)}" alt=""></div><h3>${esc(o.name)}</h3><p>${esc(o.region || '우리 학교')}</p><span class="ink j num">${md(o.d)}${o.n > 1 ? `<br>${o.n}번` : ''}</span>${o.lib ? btn('show', '지도에서 보기', { id: o.lib.i, x: 'style="margin-top:8px;font-size:14px;width:100%;padding-inline:4px"' }) : ''}</li>`).join('')}
+        <ul class="dex">${[...got].reverse().map(o => `<li><div class="pic"><img src="${libPic(o)}" alt=""></div><h3>${esc(o.name)}</h3><p>${esc(o.region || (o.out ? '지도에 없는 곳' : '우리 학교'))}</p><span class="ink j num">${md(o.d)}${o.n > 1 ? `<br>${o.n}번` : ''}</span>${o.lib ? btn('show', '지도에서 보기', { id: o.lib.i, x: 'style="margin-top:8px;font-size:14px;width:100%;padding-inline:4px"' }) : ''}</li>`).join('')}
         ${[1, 2, 3].slice(0, got.length % 2 ? 1 : 2).map(i => `<li class="no">${img('lib' + (i + 2))}<p>다음 도서관</p></li>`).join('')}</ul></div>`,
       책장: () => { const b = S.기록.filter(r => r.종류 === '완독' && r.상태 === '승인').reverse(); return `<div style="padding-top:92px"><div class="case">${img('t-sleep', 'sleep')}<div class="shelf">${b.map(spine).join('')}</div></div></div><p class="card">${b.length ? `<b>${b.length}권</b>을 읽었어요. 모두 ${b.reduce((n, r) => n + +r.쪽수, 0).toLocaleString()}쪽이에요. 두꺼운 책은 책등도 두꺼워요.` : '다 읽은 책을 기록하면 책장에 꽂혀요. 두꺼운 책은 책등도 두꺼워요.'}</p>`; },
       배지: () => `<div class="card badges">${S.배지.map((b, i) => { const ok = b.지금 >= b.목표; return `<div class="${ok ? '' : 'off'}">${img('b' + i)}<h3>${b.이름}</h3><p class="muted">${b.설명}</p>${ok ? '<p class="st 승인">받았어요</p>' : `<div class="bar"><i style="width:${b.지금 / b.목표 * 100}%"></i></div><p class="muted num">${b.지금} / ${b.목표}</p>`}</div>`; }).join('')}</div>`,
-      기록: () => `<div class="card">${S.기록.length ? `<ul class="list">${S.기록.map(r => `<li><div class="row between"><h3>${recTitle(r)}</h3>${st(r.상태)}</div>${recBody(r)}${r.선생님말 ? `<p class="warn"><b>선생님:</b> ${esc(r.선생님말)}</p>` : ''}
-        <div class="row between"><span class="muted num">${md(r.날짜)}${r.상태 === '승인' ? `, ${r.점수}점` : ''}</span><span class="row">${r.사진 ? btn('photo', '사진 보기', { id: r.id }) : ''}${r.상태 !== '승인' ? btn('del', '지우기', { id: r.id, c: 'warn' }) : ''}</span></div></li>`).join('')}</ul>` : `<div class="empty">${img('t-scope')}아직 기록이 없어요. 아래 + 단추로 첫 기록을 남겨 보세요.</div>`}</div>`
+      기록: () => `<div class="card">${S.기록.length ? `<ul class="list">${S.기록.map(r => `<li><div class="row between"><h3>${recTitle(r)}</h3>${solo() ? '' : st(r.상태)}</div>${recBody(r)}${r.선생님말 ? `<p class="warn"><b>선생님:</b> ${esc(r.선생님말)}</p>` : ''}
+        <div class="row between"><span class="muted num">${md(r.날짜)}${r.상태 === '승인' ? `, ${r.점수}점` : ''}</span><span class="row">${r.사진 ? btn('photo', '사진 보기', { id: r.id }) : ''}${solo() || r.상태 !== '승인' ? btn('del', '지우기', { id: r.id, c: 'warn' }) : ''}</span></div></li>`).join('')}</ul>` : `<div class="empty">${img('t-scope')}아직 기록이 없어요. 아래 + 단추로 첫 기록을 남겨 보세요.</div>`}</div>`
     };
     return `<div class="page">${hero(`${esc(S.나.이름)}의 여권`, `책 ${x.책}권, 빌린 책 ${x.대출}권, 감상 ${x.감상}편`, { 도감: 't-flag', 책장: 't-books', 배지: 't-jump', 기록: 't-read' }[tab])}${segs('여권', Object.keys(bodies))}${bodies[tab]()}
-      <p style="text-align:center;margin-top:20px">${btn('reload', '새로고침')} ${btn('out', '나가기')}</p><p class="credit">도서관 정보: 공공데이터포털 전국도서관표준데이터(2026년 12월)<br>지역 경계: 통계청 2018년 행정구역</p></div>`;
+      ${solo() ? '' : `<p style="text-align:center;margin-top:20px">${btn('reload', '새로고침')} ${btn('out', '나가기')}</p>`}<p class="credit">도서관 정보: 공공데이터포털 전국도서관표준데이터(2026년 12월)<br>지역 경계: 통계청 2018년 행정구역</p></div>`;
   },
   '우리 학교'() {
-    const w = S.전쟁, me = w.반.find(c => c.반 === S.나.반), tab = seg['우리 학교'], t = S.탑, n = t.다음, len = c => c >= 100 ? +(c / 100).toFixed(2) + 'm' : c + 'cm';
+    const w = S.전쟁, me = w.반.find(c => c.반 === S.나.반), tab = seg['우리 학교'];
     const front = (list, say) => `<ul class="list">${list.map(g => `<li class="go-row"><div><h3>${esc(nameOf(g.지역))}</h3><p class="muted">${say(g)}</p></div>${btn('front', '지도', { id: REGION_ID[squash(g.지역)], x: `aria-label="${esc(nameOf(g.지역))} 지도에서 보기"` })}</li>`).join('')}</ul>`;
     const known = w.지역.filter(g => REGION_ID[squash(g.지역)] !== undefined), rival = g => Object.entries(g.점수).filter(x => x[0] !== g.주인).sort((a, b) => b[1] - a[1])[0];
     const aim = me ? known.filter(need).sort((a, b) => need(a) - need(b) || (zoneOf(nameOf(b.지역)) >= 0) - (zoneOf(nameOf(a.지역)) >= 0)).slice(0, 4) : [], hold = me ? known.filter(g => !need(g) && rival(g) && g.점수[g.주인] - rival(g)[1] < 2).slice(0, 4) : [];
@@ -457,8 +474,7 @@ const KID = {
         ${aim.length ? `<div class="card"><h2>빼앗을 수 있는 땅</h2>${front(aim, g => `${g.주인}반 땅. 도서관 ${need(g)}곳을 더 정복하면 우리 땅`)}</div>` : ''}
         ${hold.length ? `<div class="card"><h2>위험한 우리 땅</h2>${front(hold, g => { const [c, n] = rival(g), d = g.점수[g.주인] - n; return d ? `${c}반이 ${d}점 차로 쫓아와요` : `${c}반과 동점이에요. 1점만 뒤져도 빼앗겨요`; })}</div>` : ''}
         <div class="card"><h2>최근 전황</h2>${warLog()}</div><p style="margin-top:16px;font-size:14px">${warRule()}</p>`,
-      책탑: () => `<div class="sky"><p class="big j num">${len(t.cm)}</p><p class="say">우리 반이 읽은 책 ${t.권수}권의 높이${t.지난 ? `. 벌써 ${t.지난}보다 높아요` : ''}</p>${n ? `<p class="goal">${n.이름}(${len(n.cm)})까지 ${len(Math.round((n.cm - t.cm) * 10) / 10)}</p><div class="bar"><i style="width:${Math.min(100, t.cm / n.cm * 100)}%"></i></div>` : ''}
-        <div class="pile">${img('t-flag')}${[...t.책].reverse().map((b, i) => `<div class="lay" style="${paint(b.책)};--w:${56 + hash(b.책) % 22}%;--h:${Math.round(Math.max(24, Math.min(44, 16 + b.쪽수 / 15)))}px;--x:${hash(b.책 + i) % 17 - 8}px">${esc(b.책)}</div>`).join('')}</div></div><p style="text-align:center;margin-top:12px;font-size:14px">책 두께는 쪽수로 어림한 값이에요. 최근 14권을 보여 줘요.</p>`,
+      책탑: () => tower('우리 반이'),
       순위: () => { const all = scope === '전교', rows = S.순위[scope][period][rank], unit = RANKS[rank][1], top = rows.slice(0, 3), c = ['#e4a91c', '#137a80', '#d8483c'];
         return `<div class="card"><div class="row between"><div class="chips">${['우리 반', '전교'].map(p => btn('scope', p, { id: p, x: `aria-pressed="${p === scope}"` })).join('')}</div><div class="chips">${['이번달', '전체'].map(p => btn('period', p === '이번달' ? '이번 달' : p, { id: p, x: `aria-pressed="${p === period}"` })).join('')}</div></div><div class="chips" style="margin-top:8px">${Object.keys(RANKS).map(k => btn('rank', RANKS[k][0], { id: k, x: `aria-pressed="${k === rank}"` })).join('')}</div>
         ${rows.length ? `<div class="podium">${[1, 0, 2].map(i => top[i] ? `<div class="${top[i].나 ? 'mine' : ''}">${i ? '' : img('t-jump')}<p>${esc(top[i].이름)}${all ? ` <small>${esc(top[i].반)}</small>` : ''}</p><span class="num">${top[i].값}${unit}</span><b class="j" style="--c:${c[i]};--h:${[120, 86, 64][i]}px">${top[i].순위}</b></div>` : '<div></div>').join('')}</div><ol class="rank">${rows.slice(3).map(r => `<li class="${r.나 ? 'mine' : ''}"><span>${r.순위}위</span><span>${esc(r.이름)}${all ? ` <small class="muted">${esc(r.반)}</small>` : ''}</span><span class="num">${r.값}${unit}</span></li>`).join('')}</ol>` : `<div class="empty">${img('t-scope')}아직 기록이 없어요. 첫 자리를 차지해 보세요.</div>`}
@@ -474,6 +490,32 @@ const KID = {
   }
 };
 const RANKS = { 점수: ['모은 점수', '점'], 학교밖: ['정복한 도서관', '곳'], 책: ['읽은 책', '권'], 대출: ['빌린 책', '권'], 감상: ['쓴 감상', '편'] };
+
+// ---------- 혼자 쓰는 화면 ----------
+const filePick = label => `<label class="filebtn" for="restore"><span>${label}</span><input id="restore" type="file" accept=".json,application/json"></label>`;
+const ALONE = {
+  지도: KID.지도, 여권: KID.여권,
+  통계() {
+    const x = S.통계, y = S.today.slice(0, 4), read = S.기록.filter(r => r.종류 === '완독'), now = read.filter(r => r.날짜.startsWith(y));
+    const m = Array.from({ length: 12 }, (_, i) => now.filter(r => +r.날짜.slice(5, 7) === i + 1).length), max = Math.max(1, ...m), left = S.목표 - now.length;
+    return `<div class="page">${hero(`${y}년의 독서`, `올해 ${now.length}권을 읽었어요.`, 't-books')}
+      <div class="card" style="position:relative"><h2>올해 목표</h2>${S.목표 ? `<p style="margin:4px 0 8px">${S.목표}권 가운데 <b>${now.length}권</b>. ${left > 0 ? `${left}권 남았어요.` : '목표를 이뤘어요!'}</p><div class="bar"><i style="width:${Math.min(100, now.length / S.목표 * 100)}%"></i></div>` : '<p class="muted">올해 몇 권을 읽고 싶은지 정해 보세요.</p>'}
+        <form data-form="목표" style="margin-top:12px"><div class="row" style="flex-wrap:nowrap"><input name="권수" type="number" inputmode="numeric" min="1" max="999" required aria-label="올해 목표 권수" value="${S.목표 || ''}" placeholder="예: 24" style="max-width:120px"><button>${S.목표 ? '목표 바꾸기' : '목표 정하기'}</button></div><p class="err" role="alert"></p></form></div>
+      <div class="tiles">${[['정복한 도서관', x.학교밖, '곳'], ['다 읽은 책', x.책, '권'], ['읽은 쪽', read.reduce((n, r) => n + +r.쪽수, 0).toLocaleString(), '쪽'], ['빌린 책', x.대출, '권']].map(t => `<div><span class="muted">${t[0]}</span><b class="j num">${t[1]}<small style="font-size:16px">${t[2]}</small></b></div>`).join('')}</div>
+      <div class="card"><h2>달마다 다 읽은 책 (권)</h2>${now.length ? `<ul class="months">${m.map((n, i) => `<li title="${i + 1}월 ${n}권" aria-label="${i + 1}월 ${n}권">${n || ''}<i style="--h:${n / max * 118}px"></i></li>`).join('')}</ul><div class="mlab" aria-hidden="true">${m.map((_, i) => `<span>${i + 1}</span>`).join('')}</div>` : '<p class="muted">올해 다 읽은 책을 기록하면 여기에 쌓여요.</p>'}</div>
+      ${tower('내가')}</div>`;
+  },
+  보관() {
+    return `<div class="page">${hero('기록 보관', S.임시 ? '저장할 수 없는 브라우저예요.' : '이 기기에만 저장돼요.', 't-read')}
+      ${S.임시 ? '<div class="card" style="position:relative"><h2 class="warn">지금은 저장되지 않아요</h2><p>이 브라우저가 저장을 막고 있어요. 화면을 닫으면 기록이 사라지니, 나가기 전에 백업 파일을 저장하거나 다른 브라우저에서 열어 주세요.</p></div>' : ''}
+      <div class="card" style="position:relative"><h2>백업</h2><p style="margin:4px 0 12px">기록은 학교나 다른 사람에게 보내지지 않아요. 브라우저 기록을 지우거나 기기를 바꾸면 사라지니 가끔 백업 파일을 저장해 두세요.</p>
+        <p class="muted num" style="margin-bottom:12px">${S.백업 ? `마지막 백업 ${S.백업.replaceAll('-', '. ')}. 그 뒤 새 기록 ${S.새기록}건` : `아직 백업한 적이 없어요. 기록 ${S.기록.length}건`}</p>
+        <div class="row">${btn('backup', '백업 파일 저장', { c: 'main' })}${filePick('백업 불러오기')}</div></div>
+      <div class="card"><h2>이름</h2><form data-form="이름바꾸기" style="margin-top:8px"><div class="row" style="flex-wrap:nowrap"><input name="이름" maxlength="12" required aria-label="이름" value="${esc(S.나.이름)}" autocomplete="off"><button style="flex:none">바꾸기</button></div><p class="err" role="alert"></p></form></div>
+      <div class="card"><h2>기록 모두 지우기</h2><p style="margin:4px 0 12px">함께 쓰는 컴퓨터라면 백업한 뒤 지우고 나가세요. 누구나 이 기기에서 기록을 열 수 있어요.</p>${btn('wipe', '모두 지우기', { c: 'warn' })}</div>
+      <p style="text-align:center;margin-top:20px">${btn('out', '나가기')}</p></div>`;
+  }
+};
 
 // ---------- 지도 위의 카드 ----------
 function closeSpot() { World.sel = World.area = null; const s = $('#spot'); if (s) s.innerHTML = ''; World.paint(); }
@@ -509,12 +551,13 @@ function mountMap() {
 }
 
 // ---------- 정복 축하 ----------
-function celebrate() {
+function celebrate(before) {
   const got = conquered().filter(o => o.lib), key = 'seen:' + S.나.id; let seen;
   try { seen = JSON.parse(localStorage.getItem(key)); } catch {}
-  if (window.DEMO_API) seen = window.DEMO_SEEN || got.slice(0, -1).map(o => o.k);
+  if (window.DEMO_API && !solo()) seen = window.DEMO_SEEN || got.slice(0, -1).map(o => o.k);
   try { localStorage.setItem(key, JSON.stringify(got.map(o => o.k))); } catch {}
-  if (window.DEMO_API) window.DEMO_SEEN = got.map(o => o.k);
+  if (window.DEMO_API && !solo()) window.DEMO_SEEN = got.map(o => o.k);
+  if (before) seen = before;
   if (!seen) return;
   const fresh = got.filter(o => !seen.includes(o.k)), o = fresh.at(-1); if (!o) return;
   const g = S.나.반 && warMap().get(o.lib.r), land = !g || !g.점수[S.나.반] ? '' : need(g) ? `우리 반에 1점! ${need(g)}곳만 더 정복하면 ${g.주인}반 땅을 빼앗아요.` : '이 땅의 주인은 우리 반이에요!';
@@ -564,12 +607,12 @@ const FORMS = {
     <div id="outside"><div id="chosen"></div></div>
     ${dateField()}
     <label for="f책"><span>빌린 책</span><textarea id="f책" name="책" placeholder="한 줄에 한 권씩 적어요. 안 빌렸으면 비워 두세요."></textarea></label>
-    <label for="photo"><span id="photoLabel">인증 사진 (꼭 필요해요)</span><input id="photo" type="file" accept="image/*"><small class="muted">도서관 간판, 대출 영수증, 빌린 책을 찍어요. 얼굴이나 회원 번호는 나오지 않게 해 주세요.</small></label><div id="preview"></div>`,
+    <label for="photo"><span id="photoLabel">${solo() ? '사진 (없어도 돼요)' : '인증 사진 (꼭 필요해요)'}</span><input id="photo" type="file" accept="image/*"><small class="muted">${solo() ? '기억하고 싶은 장면을 남겨요. 이 기기에만 저장돼요.' : '도서관 간판, 대출 영수증, 빌린 책을 찍어요. 얼굴이나 회원 번호는 나오지 않게 해 주세요.'}</small></label><div id="preview"></div>`,
   완독: () => `<h2 id="dlgTitle">어떤 책을 다 읽었어요?</h2>
     <label for="f책"><span>책 제목</span><input id="f책" name="책" maxlength="80" required autocomplete="off"></label>
     <div class="grid2"><label for="f저자"><span>지은이</span><input id="f저자" name="저자" maxlength="60" autocomplete="off"></label>
     <label for="f쪽수"><span>쪽수</span><input id="f쪽수" name="쪽수" type="number" inputmode="numeric" min="1" max="3000" required></label></div>
-    <p class="muted">쪽수만큼 책등이 두꺼워지고 우리 반 책탑이 높아져요.</p>${dateField()}`,
+    <p class="muted">쪽수만큼 책등이 두꺼워지고 ${solo() ? '내' : '우리 반'} 책탑이 높아져요.</p>${dateField()}`,
   감상: () => { const done = S.기록.filter(r => r.종류 === '감상' && r.상태 !== '반려').map(r => r.책);
     const books = S.기록.filter(r => r.종류 === '완독' && r.상태 !== '반려' && !done.includes(r.책));
     return `<h2 id="dlgTitle">책이 어땠어요?</h2>
@@ -577,7 +620,7 @@ const FORMS = {
     <label for="f저자"><span>지은이</span><input id="f저자" name="저자" maxlength="60" autocomplete="off" value="${books[0] ? esc(books[0].저자) : ''}"></label>
     <fieldset><legend>별점</legend><div class="pick">${[1, 2, 3, 4, 5].map(n => `<label><input type="radio" name="별점" value="${n}" required><span>${n}점</span></label>`).join('')}</div></fieldset>
     <label for="f글"><span>감상</span><textarea id="f글" name="글" maxlength="5000" required placeholder="인상 깊은 문장, 동의하지 않는 부분, 읽고 달라진 생각을 적어 보세요."></textarea><small class="muted num" id="count"></small></label>
-    <label class="check" for="f추천"><input id="f추천" name="추천" type="checkbox"><span>친구들에게 추천할래요</span></label><p class="muted">승인되면 추천 화면에 이름과 함께 보여요.</p>`; },
+    <label class="check" for="f추천"><input id="f추천" name="추천" type="checkbox"><span>${solo() ? '남에게도 권하고 싶은 책이에요' : '친구들에게 추천할래요'}</span></label>${solo() ? '' : '<p class="muted">승인되면 추천 화면에 이름과 함께 보여요.</p>'}`; },
   반려: () => `<h2 id="dlgTitle">돌려보내기</h2><label for="f말"><span>학생에게 할 말</span><input id="f말" name="말" maxlength="200" value="사진을 다시 찍어 주세요."></label>`,
   학생추가: () => `<h2 id="dlgTitle">학생 추가</h2><label for="f목록"><span>학번과 이름</span><textarea id="f목록" name="목록" required placeholder="20301 김하나&#10;20302 이두리"></textarea></label><label for="f학년반"><span>반 (학번 대신 번호만 적었을 때)</span><input id="f학년반" name="학년반" maxlength="10" placeholder="예: 2-3" value="${S.고른반 === '전체' ? '' : esc(S.고른반)}"></label><p class="muted">한 줄에 한 명씩, 엑셀에서 학번과 이름 두 칸을 복사해 붙여넣어도 돼요. 20301은 2학년 3반 1번으로 읽어요. PIN은 자동으로 만들어져요. 실명 대신 별명을 써도 돼요.</p>`,
   보상추가: () => `<h2 id="dlgTitle">보상 추가</h2><label for="f이름"><span>이름</span><input id="f이름" name="이름" maxlength="40" required></label><div class="grid2"><label for="f점수"><span>점수</span><input id="f점수" name="점수" type="number" min="1" required></label><label for="f수량"><span>수량</span><input id="f수량" name="수량" type="number" min="1" placeholder="비우면 제한 없음"></label></div>`
@@ -587,7 +630,7 @@ function openForm(kind, id) {
   photo = ''; formId = id || '';
   const record = ['도서관', '완독', '감상'].includes(kind);
   $('#dlg').innerHTML = `<form data-form="${kind}">${FORMS[kind]()}<p class="err" role="alert"></p>
-    <div class="row" style="margin-top:20px"><button class="main">${record ? '선생님께 보내기' : kind === '반려' ? '돌려보내기' : '추가'}</button>${btn('close', '닫기')}</div></form>`;
+    <div class="row" style="margin-top:20px"><button class="main">${record ? (solo() ? '기록하기' : '선생님께 보내기') : kind === '반려' ? '돌려보내기' : '추가'}</button>${btn('close', '닫기')}</div></form>`;
   if (!$('#dlg').open) $('#dlg').showModal(); $('#dlg').scrollTop = 0; if (kind === '감상') count(); if (kind === '도서관') choose(picked);
 }
 /** 고른 도서관을 보여 주거나, 아직이면 검색칸을 보여 줘요. */
@@ -618,16 +661,32 @@ async function shrink(file) {
 
 // ---------- 그리기 ----------
 function welcome() { if (S?.역할 === '학생') celebrate(); }
+/** 첫 화면: 학교에서 함께 쓸지, 혼자 쓸지 골라요. */
+function doorway() {
+  const back = window.SOLO ? btn('door', '처음으로', { id: '', c: 'flat' }) : '', now = window.SOLO ? door : '학교';
+  if (!now) return `<div class="doors">${btn('door', `${img('t-flag')}<span><b class="j">학교에서 함께</b><small>반별 영토 전쟁, 순위, 보상. ${window.DEMO_API ? '예시로 둘러봐요.' : '학번과 PIN으로 들어가요.'}</small></span>`, { id: '학교' })}
+    ${btn('door', `${img('t-read')}<span><b class="j">혼자 기록하기</b><small>${soloName ? `${esc(soloName)}의 기록을 이어서 해요.` : '로그인도 순위도 없이, 이 기기에만 저장해요.'}</small></span>`, { id: '혼자' })}</div>`;
+  if (now === '혼자') return `<form data-form="solo"><label for="soloName"><span>이름이나 별명</span><input id="soloName" name="이름" maxlength="12" autocomplete="off" required></label>
+    <p class="muted" style="margin-top:8px">기록은 이 기기에만 저장돼요. 학교나 선생님께 보내지 않아요.</p><p class="err" role="alert"></p><button class="main j">시작하기</button><p style="text-align:center;margin-top:12px">${filePick('백업 파일로 이어서 하기')}</p></form>${back}`;
+  if (window.DEMO_API) return `<div class="demo">${btn('demo', '학생 화면 보기', { id: '학생', c: 'main j' })}${btn('demo', '선생님 화면 보기', { id: '선생님', c: 'j' })}<p>체험판이에요. 도서관은 실제 위치이고, 이름과 기록은 예시예요. 새로고침하면 처음으로 돌아가요.</p></div>${back}`;
+  return `<form data-form="login">${asTeacher ? '' : '<label for="no"><span>학번</span><input id="no" name="번호" inputmode="numeric" autocomplete="off" required></label>'}
+    <label for="pw"><span>${asTeacher ? '선생님 비밀번호' : 'PIN 네 자리'}</span><input id="pw" name="비밀번호" type="password" ${asTeacher ? '' : 'inputmode="numeric" maxlength="4"'} autocomplete="off" required></label>
+    <p class="err" role="alert"></p><button class="main j">${asTeacher ? '들어가기' : '시작하기'}</button></form><div class="row" style="justify-content:center">${btn('role', asTeacher ? '학생으로 들어가기' : '선생님으로 들어가기', { c: 'flat' })}${back}</div>`;
+}
+/** 이 기기에 혼자 쓰던 기록이 있는지 살펴봐요. */
+async function peek() { if (!window.SOLO) return; const r = await window.SOLO('확인'); if (soloName !== (r.이름 || '')) { soloName = r.이름 || ''; if (!S && !door) render(); } }
+async function enterSolo(action, payload) {
+  token = 'solo'; const r = await call(action, payload);
+  if (!r?.ok) token = ''; else { view = ''; door = ''; World.mode = '나'; render(); }
+  return r;
+}
 function render() {
   if (!S) {
     $('#app').innerHTML = `<div class="login" style="background-image:url(${ART.hero})"><div><h1>도서관 여권</h1><p class="sub">경남, 부산, 울산에서 전국까지. 도서관을 정복하라</p></div>
-      <div class="foot">${window.DEMO_API ? `<div class="demo">${btn('demo', '시작하기', { id: '학생', c: 'main j' })}${btn('demo', '선생님 화면 보기', { id: '선생님', c: 'j' })}<p>체험판이에요. 도서관은 실제 위치이고, 이름과 기록은 예시예요. 새로고침하면 처음으로 돌아가요.</p></div>`
-      : `<form data-form="login">${asTeacher ? '' : '<label for="no"><span>학번</span><input id="no" name="번호" inputmode="numeric" autocomplete="off" required></label>'}
-        <label for="pw"><span>${asTeacher ? '선생님 비밀번호' : 'PIN 네 자리'}</span><input id="pw" name="비밀번호" type="password" ${asTeacher ? '' : 'inputmode="numeric" maxlength="4"'} autocomplete="off" required></label>
-        <p class="err" role="alert"></p><button class="main j">${asTeacher ? '들어가기' : '시작하기'}</button></form>${btn('role', asTeacher ? '학생으로 들어가기' : '선생님으로 들어가기', { c: 'flat' })}`}</div></div>`;
+      <div class="foot">${doorway()}</div></div>`;
     return;
   }
-  const t = S.역할 === '선생님', V = t ? TEACHER : KID, keys = Object.keys(V);
+  const t = S.역할 === '선생님', V = t ? TEACHER : solo() ? ALONE : KID, keys = Object.keys(V);
   if (!V[view]) view = keys[0];
   const tab = k => `<li>${btn('view', ICON[k] + `<span>${k}${k === '확인' && S.대기수 ? ` ${S.대기수}` : ''}</span>`, { id: k, x: k === view ? 'aria-current="page"' : '' })}</li>`;
   const tabs = keys.map(tab); if (!t) tabs.splice(2, 0, `<li>${btn('add', `<i>${ICON.plus}</i><span>기록</span>`, { c: 'plus' })}</li>`);
@@ -647,13 +706,21 @@ const ACTS = {
   mode(id) { World.mode = id; World.sel = World.area = null; render(); }, zoomin: () => World.zoom(1.6), zoomout: () => World.zoom(1 / 1.6), home() { closeSpot(); World.home(); }, closespot: closeSpot, korea() { closeSpot(); World.korea(); }, zone(id) { closeSpot(); World.fit(GEO.zones[id].box); },
   lib(id) { $('#hits').hidden = true; openLib(LIBS[id], true); }, area(id) { $('#hits').hidden = true; openArea(GEO.areas[id], true); },
   show(id) { view = '지도'; World.mode = '나'; World.sel = null; render(); requestAnimationFrame(() => requestAnimationFrame(() => openLib(LIBS[id], true))); },
+  async door(id) { if (id === '혼자' && soloName) return void await enterSolo('상태'); door = id; asTeacher = false; render(); },
+  async backup() {
+    const r = await call('백업'); if (!r) return; if (!r.ok) return toast(r.error);
+    const a = document.createElement('a'), u = URL.createObjectURL(new Blob([r.파일], { type: 'application/json' }));
+    a.href = u; a.download = `도서관여권-백업-${S.today}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    render(); toast('백업 파일을 만들었어요. 내려받은 파일을 확인해 주세요.');
+  },
+  wipe: () => ask('기록을 모두 지울까요?', `이 기기의 기록 ${S.기록.length}건과 사진이 모두 사라져요. 백업 파일이 없으면 되돌릴 수 없어요.`, 'wipe2', '', '모두 지우기'), wipe2: () => call('모두지우기'),
   warmap() { view = '지도'; World.mode = '영토 전쟁'; World.sel = World.area = null; World.atHome = true; render(); scrollTo(0, 0); },
   front(id) { ACTS.warmap(); requestAnimationFrame(() => requestAnimationFrame(() => openArea(GEO.areas[id], true))); },
   scope(id) { scope = id; render(); }, season: () => ask('새 시즌을 시작할까요?', '모든 반의 영토가 비워지고 오늘 다녀온 도서관부터 다시 세요. 학생 점수와 정복한 도서관은 그대로예요. 되돌릴 수 없어요.', 'season2', '', '새 시즌 시작'), season2: () => run('새시즌', {}, '새 시즌이 시작됐어요.'),
   winshow(id) { $('#win').close(); ACTS.show(id); }, visit(id) { picked = LIBS[id]; openForm('도서관'); }, pickone: id => choose(LIBS[id]), unpick: () => choose(null),
   here() { if (!navigator.geolocation) return toast('이 기기에서는 위치를 알 수 없어요. 동네 이름으로 찾아 주세요.');
     navigator.geolocation.getCurrentPosition(p => { closeSpot(); World.go(px(p.coords.longitude), py(p.coords.latitude), 3); }, () => toast('위치를 쓸 수 없어요. 동네 이름으로 찾아 주세요.'), { timeout: 8000 }); },
-  add() { $('#dlg').innerHTML = `<h2 id="dlgTitle">무엇을 기록할까요?</h2><div class="acts">${[['도서관', 'lib1', '도서관에 다녀왔어요', `처음 가는 곳이면 ${S.설정.학교밖방문 + S.설정.새도서관}점, 빌린 책마다 ${S.설정.대출}점`], ['완독', 't-books', '책을 다 읽었어요', `한 권에 ${S.설정.완독}점, 책탑이 높아져요`], ['감상', 't-read', '감상을 남길래요', `최대 ${S.설정.감상문 + S.설정.추천}점, 친구에게 추천도 해요`]].map(a => btn('form', `${img(a[1])}<span><span class="j" style="font-size:20px">${a[2]}</span><small>${a[3]}</small></span>`, { id: a[0] })).join('')}</div><p style="margin-top:16px">${btn('close', '닫기')}</p>`; $('#dlg').showModal(); }, rank(id) { rank = id; render(); }, period(id) { period = id; render(); },
+  add() { $('#dlg').innerHTML = `<h2 id="dlgTitle">무엇을 기록할까요?</h2><div class="acts">${[['도서관', 'lib1', '도서관에 다녀왔어요', `처음 가는 곳이면 ${S.설정.학교밖방문 + S.설정.새도서관}점, 빌린 책마다 ${S.설정.대출}점`], ['완독', 't-books', '책을 다 읽었어요', `한 권에 ${S.설정.완독}점, 책탑이 높아져요`], ['감상', 't-read', '감상을 남길래요', `최대 ${S.설정.감상문 + S.설정.추천}점${solo() ? '' : ', 친구에게 추천도 해요'}`]].map(a => btn('form', `${img(a[1])}<span><span class="j" style="font-size:20px">${a[2]}</span><small>${a[3]}</small></span>`, { id: a[0] })).join('')}</div><p style="margin-top:16px">${btn('close', '닫기')}</p>`; $('#dlg').showModal(); }, rank(id) { rank = id; render(); }, period(id) { period = id; render(); },
   form(id) { picked = null; openForm(id); }, no: id => openForm('반려', id), addkids: () => openForm('학생추가'), addreward: () => openForm('보상추가'),
   close: () => $('#dlg').close(), role() { asTeacher = !asTeacher; render(); }, out: logout, reload: () => run('상태', {}, '새로 불러왔어요.'),
   demo: id => run('로그인', id === '학생' ? { 번호: '20307', 비밀번호: '1234' } : { 역할: '선생님', 비밀번호: 'demo' }),
@@ -679,8 +746,10 @@ document.addEventListener('input', e => { if (e.target.id === 'f글') count();
   if (e.target.id === 'pickq') $('#pickhits').innerHTML = search(e.target.value, 'pickone'); });
 let reading = null;
 document.addEventListener('change', e => {
+  if (e.target.id === 'restore' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = '';
+    f.text().then(async t => { const r = S ? await call('복원', { 글: t }) : await enterSolo('복원', { 글: t }); if (!r) return; if (r.ok) { render(); toast(r.복원 ? `기록 ${r.복원}건을 불러왔어요.` : '새로 불러올 기록이 없어요.'); } else toast(r.error); }); }
   if (e.target.id === 'cls') run('상태', { 반: e.target.value });
-  if (e.target.name === '장소') { const o = e.target.value === '학교밖'; $('#outside').hidden = !o; $('#photoLabel').textContent = o ? '인증 사진 (꼭 필요해요)' : '인증 사진 (없어도 돼요)'; }
+  if (e.target.name === '장소') { const o = e.target.value === '학교밖'; $('#outside').hidden = !o; $('#photoLabel').textContent = solo() ? '사진 (없어도 돼요)' : o ? '인증 사진 (꼭 필요해요)' : '인증 사진 (없어도 돼요)'; }
   if (e.target.id === 'photo') {
     const f = e.target.files[0]; photo = ''; $('#preview').innerHTML = '';
     if (!f) { reading = null; return; }
@@ -694,6 +763,8 @@ document.addEventListener('submit', async e => {
   const f = e.target, kind = f.dataset.form, p = Object.fromEntries(new FormData(f)), err = [...f.querySelectorAll('.err')].at(-1);
   err.textContent = '';
   let action = kind, body = p, done = '추가했어요.';
+  if (kind === 'solo') { const r = await enterSolo('시작', p); if (r && !r.ok) err.textContent = r.error; return; }
+  if (kind === '목표' || kind === '이름바꾸기') done = '바꿨어요.';
   if (kind === 'login') { action = '로그인'; done = ''; if (asTeacher) p.역할 = '선생님'; }
   else if (kind === '학생추가') done = '추가했어요. 반을 고르면 PIN이 보여요.';
   else if (kind === 'settings') { action = '설정저장'; body = { 값: p }; done = '저장했어요.'; }
@@ -702,14 +773,16 @@ document.addEventListener('submit', async e => {
     action = '기록하기'; p.종류 = kind; done = '보냈어요. 선생님이 확인하면 점수가 들어와요.';
     if (kind === '도서관') { if (reading) await reading; if (photo) p.사진 = photo; if (picked && p.장소 === '학교밖') { p.도서관 = picked.name; p.지역 = picked.region; } }
   }
-  const r = await call(action, body); if (!r) return;
+  const before = solo() && conquered().map(o => o.k), r = await call(action, body); if (!r) return;
   if (!r.ok) { err.textContent = r.error; return; }
   $('#dlg').close(); render(); toast(done); if (kind === 'login') welcome();
+  if (before && action === '기록하기') { toast(S.새기록 >= 10 && S.새기록 % 10 === 0 ? `기록했어요. 백업하지 않은 기록이 ${S.새기록}건이에요.` : '기록했어요.'); celebrate(before); }
 });
 
 token = store.get('passport');
-render();
-if (token && !window.DEMO_API) { toast('여권을 펼치고 있어요…', true); call('상태').then(r => { if (r && !r.ok) { logout(); toast(r.error); } else if (r) { render(); welcome(); } }); }
+if (token === 'solo' ? !window.SOLO : window.DEMO_API) token = '';
+render(); peek();
+if (token) { toast('여권을 펼치고 있어요…', true); call('상태').then(r => { if (r && !r.ok) { logout(); toast(r.error); } else if (r) { render(); welcome(); } }); }
 }
 </script>
 </body>

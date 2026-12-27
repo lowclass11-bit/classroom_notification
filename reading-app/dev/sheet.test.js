@@ -41,7 +41,7 @@ test('화면에 그림과 지도 데이터가 들어감', () => {
   const page = world('pw').doGet().getContent();
   assert.ok(!page.includes('<!--DATA-->'));
   const js = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-  assert.equal(js.length, 3); js.forEach(j => new Function(j));
+  assert.equal(js.length, 4); js.forEach(j => new Function(j));
   const { REGION_TEXT, LIB_TEXT, MAP_GEO } = new Function(js[1] + ';return { REGION_TEXT, LIB_TEXT, MAP_GEO }')();
   assert.equal(REGION_TEXT.split('\n').length, MAP_GEO.g.length);
   const rows = LIB_TEXT.split('\n').map(r => r.split('|'));
