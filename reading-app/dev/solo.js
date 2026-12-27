@@ -54,6 +54,8 @@ function soloApi(kv, clock) {
       if (!/^\d{1,3}$/.test(str(p['권수'], 9)) || int(p['권수']) < 1) fail('목표를 1에서 999 사이로 적어 주세요.');
       c.data['목표'] = int(p['권수']);
     },
+    // 파일이 저장된 것을 확인한 뒤에 불러요.
+    백업완료: function (c) { c.data['백업'] = today(); c.data['새기록'] = 0; },
     이름바꾸기: function (c, p) { c.data['이름'] = named(p['이름']); }
   };
 
@@ -87,10 +89,10 @@ function soloApi(kv, clock) {
       if (!pic) fail('사진을 찾을 수 없어요.');
       return { ok: true, 사진: pic };
     }
-    if (action === '백업') { out['파일'] = await backup(data); data['백업'] = today(); data['새기록'] = 0; }
+    if (action === '백업') return { ok: true, 파일: await backup(data) };
     var c = { data: data, store: open(data, change) };
     if (action === '복원') rescore(c.store);
-    else if (action !== '백업') {
+    else {
       if (!Object.prototype.hasOwnProperty.call(ACTS, action)) fail('할 수 없는 일이에요.');
       ACTS[action](c, p);
     }

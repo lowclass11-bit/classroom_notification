@@ -40,7 +40,8 @@ test('사진은 지울 때 함께 지워지고, 저장에 실패하면 아무것
 test('백업을 다른 기기로 옮기고, 두 번 불러와도 겹치지 않음', async () => {
   const a = device(), b = device(); okay(await a.api('시작', { 이름: '하늘' })); okay(await a.api('목표', { 권수: 30 }));
   okay(await a.api('기록하기', trip({ 사진: JPG }))); okay(await a.api('기록하기', { 종류: '완독', 책: '책', 쪽수: 200, 날짜: '2026-12-01' }));
-  const r = okay(await a.api('백업')); assert.equal(r.state.새기록, 0);
+  const r = okay(await a.api('백업')); assert.equal(okay(await a.api('상태')).state.새기록, 2);
+  r.state = okay(await a.api('백업완료')).state; assert.equal(r.state.새기록, 0); assert.equal(r.state.백업, '2026-12-27');
   let c = okay(await b.api('복원', { 글: r.파일 })); assert.equal(c.복원, 2); assert.equal(c.state.목표, 30); assert.equal(c.state.나.이름, '하늘');
   assert.equal(c.state.통계.점수, r.state.통계.점수); assert.equal(okay(await b.api('사진', { id: c.state.기록.find(x => x.사진).id })).사진, JPG);
   c = okay(await b.api('복원', { 글: r.파일 })); assert.equal(c.복원, 0); assert.equal(c.state.기록.length, 2);
